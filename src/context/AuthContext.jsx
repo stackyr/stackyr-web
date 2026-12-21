@@ -126,14 +126,24 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const sendEmailOtp = async (email, { shouldCreateUser = true, fullName = '' } = {}) => {
+  const sendEmailOtp = async (
+    email,
+    { shouldCreateUser = true, fullName = '', phone = '', location = '' } = {}
+  ) => {
     if (!supabase) throw new Error('Supabase is not configured.');
-    const cleanName = fullName.trim();
+    const meta = {};
+    if (fullName.trim()) meta.full_name = fullName.trim();
+    if (phone.trim()) {
+      meta.phone = phone.trim();
+      meta.whatsapp = phone.trim();
+    }
+    if (location.trim()) meta.location = location.trim();
+
     const { data, error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
         shouldCreateUser,
-        ...(cleanName ? { data: { full_name: cleanName } } : {}),
+        ...(Object.keys(meta).length > 0 ? { data: meta } : {}),
         emailRedirectTo: `${window.location.origin}/my-orders`,
       },
     });
@@ -141,11 +151,13 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const verifyEmailOtp = async (email, token, { fullName = '' } = {}) => {
+  const verifyEmailOtp = async (email, token, { fullName = '', phone = '', location = '' } = {}) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const cleanEmail = email.trim();
     const cleanToken = token.trim();
     const cleanName = fullName.trim();
+    const cleanPhone = phone.trim();
+    const cleanLocation = location.trim();
 
     // Try 'email' first; if user was just created and unconfirmed, fallback to 'signup'
     let res = await supabase.auth.verifyOtp({
@@ -167,11 +179,27 @@ export function AuthProvider({ children }) {
 
     if (res.error) throw res.error;
     if (res.data?.user?.id) {
-      if (cleanName) {
-        await supabase
+      if (cleanName || cleanPhone || cleanLocation) {
+        const patch = {};
+        if (cleanName) patch.full_name = cleanName;
+        if (cleanPhone) {
+          patch.phone = cleanPhone;
+          patch.whatsapp = cleanPhone;
+        }
+        if (cleanLocation) patch.location = cleanLocation;
+
+        const { error: updErr } = await supabase
           .from('user_profiles')
-          .update({ full_name: cleanName })
+          .update(patch)
           .eq('id', res.data.user.id);
+
+        // Graceful fallback if phone/whatsapp/location columns aren't migrated yet
+        if (updErr && cleanName) {
+          await supabase
+            .from('user_profiles')
+            .update({ full_name: cleanName })
+            .eq('id', res.data.user.id);
+        }
       }
       await fetchProfile(res.data.user.id);
     }

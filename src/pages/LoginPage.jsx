@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, User, ArrowRight, ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
+import { Mail, User, Phone, MapPin, ArrowRight, ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
@@ -21,6 +21,8 @@ export function LoginPage() {
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [locationText, setLocationText] = useState('');
   const [email, setEmail] = useState('');
   const [step, setStep] = useState('email'); // 'email' | 'otp'
   const [otpDigits, setOtpDigits] = useState(Array(OTP_LENGTH).fill(''));
@@ -76,8 +78,8 @@ export function LoginPage() {
   const handleSendOtp = async (e) => {
     e.preventDefault();
     if (!email.trim()) return;
-    if (mode === 'register' && !fullName.trim()) {
-      const msg = 'Please enter your full name to create your account.';
+    if (mode === 'register' && (!fullName.trim() || !phone.trim() || !locationText.trim())) {
+      const msg = 'Please enter your name, preferred WhatsApp/phone number, and location.';
       setErrorMsg(msg);
       notify.error(msg);
       return;
@@ -92,6 +94,8 @@ export function LoginPage() {
       await sendEmailOtp(email, {
         shouldCreateUser: true,
         fullName: mode === 'register' ? fullName : '',
+        phone: mode === 'register' ? phone : '',
+        location: mode === 'register' ? locationText : '',
       });
       setStep('otp');
       setOtpDigits(Array(OTP_LENGTH).fill(''));
@@ -122,6 +126,8 @@ export function LoginPage() {
     try {
       await verifyEmailOtp(email, token, {
         fullName: mode === 'register' ? fullName : '',
+        phone: mode === 'register' ? phone : '',
+        location: mode === 'register' ? locationText : '',
       });
       notify.update(
         tid,
@@ -187,16 +193,16 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-between bg-[var(--bg)] px-4 py-8 overflow-hidden">
+    <div className="relative min-h-[100dvh] sm:h-[100dvh] flex flex-col justify-between bg-[var(--bg)] px-4 py-3.5 sm:py-5 overflow-x-hidden sm:overflow-hidden">
       <div className="peelo-hero-glow" aria-hidden="true" />
 
-      <div className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between">
+      <div className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between shrink-0">
         <Link to="/">
           <BrandMark />
         </Link>
         <Link
           to="/"
-          className="p-btn py-2 px-4 text-[14px]"
+          className="p-btn py-1.5 px-3.5 text-[13px]"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Site</span>
@@ -204,26 +210,29 @@ export function LoginPage() {
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        layout
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
-        className="relative z-10 max-w-md w-full mx-auto my-10"
+        transition={{ duration: 0.38, ease: [0.2, 0.8, 0.2, 1] }}
+        className={`relative z-10 w-full mx-auto my-3 sm:my-4 transition-[max-width] duration-300 ${
+          mode === 'register' && step === 'email' ? 'max-w-[560px]' : 'max-w-md'
+        }`}
       >
-        <WaterCard variant="lg" interactive={false} className="p-6 sm:p-9 gap-6">
-          <div className="text-center flex flex-col items-center gap-2.5">
-            <span className="peelo-pill">
+        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-7 gap-3.5 sm:gap-4">
+          <div className="text-center flex flex-col items-center gap-1.5">
+            <span className="peelo-pill !py-1 !px-3 !text-[12px]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#ff5a00]" />
               <span>Passwordless Portal</span>
             </span>
-            <h1 className="font-serif font-normal text-[30px] sm:text-[34px] leading-[1.15] text-[var(--text)] mt-1">
+            <h1 className="font-serif font-normal text-[26px] sm:text-[31px] leading-[1.12] text-[var(--text)] mt-0.5">
               {mode === 'register' ? 'Create Account' : 'Sign in to'}{' '}
               {mode === 'login' && (
                 <span className="text-[#ff5a00]">{settings?.site_name || 'Portal'}</span>
               )}
             </h1>
-            <p className="text-[14.5px] text-[var(--muted)]">
+            <p className="text-[13.5px] text-[var(--muted)] leading-snug">
               {mode === 'register'
-                ? 'Register with your email OTP to start ordering and track live builds.'
+                ? 'Quick email OTP registration to place orders and track builds.'
                 : 'View your orders, live build milestones, and quotes in one place.'}
             </p>
           </div>
@@ -245,7 +254,7 @@ export function LoginPage() {
                       setErrorMsg('');
                       setInfoMsg('');
                     }}
-                    className={`relative py-2 rounded-full text-[13.5px] font-medium cursor-pointer transition-colors ${
+                    className={`relative py-1.5 rounded-full text-[13px] font-medium cursor-pointer transition-colors ${
                       active ? 'text-[#140800] font-semibold' : 'text-[var(--muted)] hover:text-[var(--text)]'
                     }`}
                   >
@@ -309,43 +318,94 @@ export function LoginPage() {
           )}
 
           {step === 'email' ? (
-            <form onSubmit={handleSendOtp} className="flex flex-col gap-4">
-              {mode === 'register' && (
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[13px] font-medium text-[var(--muted)]">Full Name</span>
+            <form onSubmit={handleSendOtp} className="flex flex-col gap-3">
+              {mode === 'register' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-medium text-[var(--muted)]">Full Name *</span>
+                    <div className="relative">
+                      <User className="w-3.5 h-3.5 text-[var(--dim)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Your full name"
+                        className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-medium text-[var(--muted)]">WhatsApp / Phone *</span>
+                    <div className="relative">
+                      <Phone className="w-3.5 h-3.5 text-[var(--dim)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-medium text-[var(--muted)]">Email Address *</span>
+                    <div className="relative">
+                      <Mail className="w-3.5 h-3.5 text-[var(--dim)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@company.com"
+                        className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px]"
+                      />
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[12px] font-medium text-[var(--muted)]">Location (City, Country) *</span>
+                    <div className="relative">
+                      <MapPin className="w-3.5 h-3.5 text-[var(--dim)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={locationText}
+                        onChange={(e) => setLocationText(e.target.value)}
+                        placeholder="Kolkata, India"
+                        className="glass-input w-full pl-9 pr-3 py-2.5 text-[14px]"
+                      />
+                    </div>
+                  </label>
+                </div>
+              ) : (
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12.5px] font-medium text-[var(--muted)]">Email Address</span>
                   <div className="relative">
-                    <User className="w-4 h-4 text-[var(--dim)] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-[var(--dim)] absolute left-4 top-1/2 -translate-y-1/2" />
                     <input
-                      type="text"
+                      type="email"
                       required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your full name"
-                      className="glass-input w-full pl-11 pr-4 py-3 text-[15.5px]"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="glass-input w-full pl-11 pr-4 py-2.5 text-[15px]"
                     />
                   </div>
                 </label>
               )}
 
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium text-[var(--muted)]">Email Address</span>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[var(--dim)] absolute left-4 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="glass-input w-full pl-11 pr-4 py-3 text-[15.5px]"
-                  />
-                </div>
-              </label>
-
               <button
                 type="submit"
-                disabled={busy || !email.trim() || (mode === 'register' && !fullName.trim())}
-                className="p-btn p-btn-primary w-full py-3.5 disabled:opacity-60"
+                disabled={
+                  busy ||
+                  !email.trim() ||
+                  (mode === 'register' && (!fullName.trim() || !phone.trim() || !locationText.trim()))
+                }
+                className="p-btn p-btn-primary w-full py-2.5 mt-0.5 disabled:opacity-60"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 <span>
@@ -354,7 +414,7 @@ export function LoginPage() {
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <p className="text-center text-[13px] text-[var(--muted)] pt-1">
+              <p className="text-center text-[12.5px] text-[var(--muted)]">
                 {mode === 'register' ? 'Already have an account? ' : 'New here? '}
                 <button
                   type="button"

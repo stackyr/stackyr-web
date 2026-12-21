@@ -14,10 +14,18 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT,
   full_name TEXT,
+  phone TEXT DEFAULT '',
+  whatsapp TEXT DEFAULT '',
+  location TEXT DEFAULT '',
   avatar_url TEXT,
   role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client', 'admin')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Safe migration for existing databases adding phone, whatsapp & location to user_profiles
+ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
+ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS whatsapp TEXT DEFAULT '';
+ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS location TEXT DEFAULT '';
 
 -- 1.2 Site Settings (singleton row id = 1)
 CREATE TABLE IF NOT EXISTS public.site_settings (
@@ -207,17 +215,23 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  INSERT INTO public.user_profiles (id, email, full_name, avatar_url, role)
+  INSERT INTO public.user_profiles (id, email, full_name, phone, whatsapp, location, avatar_url, role)
   VALUES (
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name', split_part(COALESCE(NEW.email, ''), '@', 1)),
+    COALESCE(NEW.raw_user_meta_data ->> 'phone', ''),
+    COALESCE(NEW.raw_user_meta_data ->> 'whatsapp', NEW.raw_user_meta_data ->> 'phone', ''),
+    COALESCE(NEW.raw_user_meta_data ->> 'location', ''),
     COALESCE(NEW.raw_user_meta_data ->> 'avatar_url', NEW.raw_user_meta_data ->> 'picture', ''),
     'client'
   )
   ON CONFLICT (id) DO UPDATE SET
     email = EXCLUDED.email,
     full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.user_profiles.full_name),
+    phone = COALESCE(NULLIF(EXCLUDED.phone, ''), public.user_profiles.phone),
+    whatsapp = COALESCE(NULLIF(EXCLUDED.whatsapp, ''), public.user_profiles.whatsapp),
+    location = COALESCE(NULLIF(EXCLUDED.location, ''), public.user_profiles.location),
     avatar_url = COALESCE(NULLIF(EXCLUDED.avatar_url, ''), public.user_profiles.avatar_url);
   RETURN NEW;
 END;

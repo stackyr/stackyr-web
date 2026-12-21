@@ -66,6 +66,7 @@ export function OrderStudioPage() {
       ...prev,
       contact_name: prev.contact_name || profile?.full_name || '',
       contact_email: prev.contact_email || user.email || '',
+      contact_phone: prev.contact_phone || profile?.whatsapp || profile?.phone || '',
     }));
   }, [user, profile]);
 
