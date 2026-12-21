@@ -1,0 +1,563 @@
+import React, { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  X,
+  Plus,
+  Trash2,
+  Download,
+  Eye,
+  Save,
+  FileText,
+  MessageCircle,
+  Loader2,
+} from 'lucide-react';
+import {
+  CURRENCIES,
+  buildDefaultQuotation,
+  computeQuotationTotals,
+  formatMoney,
+  generateQuotationPdfAsync,
+} from '../../lib/quotationPdf';
+import { useToast } from '../../context/ToastContext';
+import { SignaturePad } from '../SignaturePad';
+
+export function QuotationBuilder({
+  order,
+  initialQuotation,
+  settings,
+  onClose,
+  onSaveQuotation,
+  onShareWhatsAppPdf,
+}) {
+  const notify = useToast();
+  const [draft, setDraft] = useState(() => buildDefaultQuotation(order, initialQuotation, settings));
+  const [sharing, setSharing] = useState(false);
+
+  const hasDefaultSig = Boolean(settings?.default_signature_url);
+  const hasDefaultStamp = Boolean(settings?.default_stamp_url);
+  const [overrideSig, setOverrideSig] = useState(() => {
+    const existingSig = initialQuotation?.authorized_signature || '';
+    // Only open the manual pad immediately if there is NO default signature AND no saved custom signature yet
+    if (!hasDefaultSig && !existingSig) return true;
+    // Open pad only if saved quote used a custom drawn signature different from default
+    return Boolean(existingSig && settings?.default_signature_url && existingSig !== settings.default_signature_url);
+  });
+
+  const totals = useMemo(() => computeQuotationTotals(draft), [draft]);
+
+  const updateItem = (idx, field, val) => {
+    setDraft((prev) => {
+      const next = [...prev.items];
+      next[idx] = { ...next[idx], [field]: val };
+      return { ...prev, items: next };
+    });
+  };
+
+  const addItem = () => {
+    setDraft((prev) => ({
+      ...prev,
+      items: [...prev.items, { description: '', details: '', qty: 1, rate: 0 }],
+    }));
+  };
+
+  const removeItem = (idx) => {
+    if (draft.items.length <= 1) return;
+    setDraft((prev) => ({
+      ...prev,
+      items: prev.items.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handlePreview = async () => {
+    const tid = notify.loading('Rendering PDF preview...');
+    try {
+      const { blob } = await generateQuotationPdfAsync({ order, quotation: draft, settings });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noreferrer');
+      notify.update(tid, 'success', 'Opened PDF preview in a new tab.');
+    } catch (err) {
+      notify.update(tid, 'error', err?.message || 'Unable to generate PDF preview.');
+    }
+  };
+
+  const handleDownload = async () => {
+    const tid = notify.loading('Generating quotation PDF...');
+    try {
+      const { doc, filename } = await generateQuotationPdfAsync({ order, quotation: draft, settings });
+      doc.save(filename);
+      notify.update(tid, 'success', `Downloaded ${filename}`);
+    } catch (err) {
+      notify.update(tid, 'error', err?.message || 'Unable to download PDF.');
+    }
+  };
+
+  const handleWhatsApp = async () => {
+    setSharing(true);
+    try {
+      await onShareWhatsAppPdf(draft, totals);
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleSave = () => {
+    const cleaned = {
+      ...draft,
+      items: draft.items.filter((i) => i.description.trim() !== ''),
+    };
+    if (!cleaned.items.length) {
+      notify.error('Please add at least one deliverable line item.');
+      return;
+    }
+    onSaveQuotation(cleaned, totals);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={onClose}
+      />
+
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12, scale: 0.97 }}
+        transition={{ duration: 0.22 }}
+        className="relative z-10 w-full max-w-4xl max-h-[92vh] rounded-[26px] bg-[var(--card)] border border-[var(--line)] shadow-2xl flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="shrink-0 px-6 py-4 border-b border-[var(--line)] flex items-center justify-between gap-4 bg-[var(--bg-elev)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-[#ff5a00]/15 border border-[#ff5a00]/30 text-[#ff8a3d] flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-serif text-[22px] leading-tight text-[var(--text)] truncate">
+                Quotation Builder
+              </h2>
+              <p className="font-mono text-[11.5px] text-[var(--muted)] truncate">
+                {order?.order_code} · {order?.client_name} ({order?.client_email})
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close quotation builder"
+            className="w-9 h-9 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center cursor-pointer hover:border-[var(--line-hover)]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
+          {/* Meta row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Quote Number</span>
+              <input
+                type="text"
+                value={draft.quote_number}
+                onChange={(e) => setDraft({ ...draft, quote_number: e.target.value })}
+                className="glass-input px-3.5 py-2 font-mono text-[13px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Currency</span>
+              <select
+                value={draft.currency}
+                onChange={(e) => setDraft({ ...draft, currency: e.target.value })}
+                className="glass-input px-3.5 py-2 text-[13.5px]"
+              >
+                {Object.entries(CURRENCIES).map(([code, c]) => (
+                  <option key={code} value={code}>{c.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Issue Date</span>
+              <input
+                type="date"
+                value={draft.issue_date}
+                onChange={(e) => setDraft({ ...draft, issue_date: e.target.value })}
+                className="glass-input px-3.5 py-2 font-mono text-[13px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Valid Until</span>
+              <input
+                type="date"
+                value={draft.valid_until}
+                onChange={(e) => setDraft({ ...draft, valid_until: e.target.value })}
+                className="glass-input px-3.5 py-2 font-mono text-[13px]"
+              />
+            </label>
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[var(--muted)]">Project Title</span>
+            <input
+              type="text"
+              value={draft.project_title}
+              onChange={(e) => setDraft({ ...draft, project_title: e.target.value })}
+              placeholder="e.g. Custom E-Commerce Platform"
+              className="glass-input px-3.5 py-2 text-[14px]"
+            />
+          </label>
+
+          {/* Line Items */}
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[var(--text)]">
+                Deliverables &amp; Line Items
+              </span>
+              <button
+                type="button"
+                onClick={addItem}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ff5a00]/15 border border-[#ff5a00]/30 text-[#ff8a3d] text-[12px] font-semibold cursor-pointer hover:bg-[#ff5a00]/25"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Row</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {draft.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl bg-[var(--card)] border border-[var(--line)] p-3 grid grid-cols-12 gap-2.5 items-start"
+                >
+                  <div className="col-span-12 sm:col-span-6 flex flex-col gap-1.5">
+                    <input
+                      type="text"
+                      value={item.description}
+                      onChange={(e) => updateItem(idx, 'description', e.target.value)}
+                      placeholder="Deliverable title"
+                      className="glass-input px-3 py-2 text-[13.5px]"
+                    />
+                    <input
+                      type="text"
+                      value={item.details || ''}
+                      onChange={(e) => updateItem(idx, 'details', e.target.value)}
+                      placeholder="Optional scope notes"
+                      className="glass-input px-3 py-1.5 text-[12px]"
+                    />
+                  </div>
+
+                  <div className="col-span-4 sm:col-span-2 flex flex-col gap-1">
+                    <span className="text-[11px] text-[var(--dim)]">Qty</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={item.qty}
+                      onChange={(e) => updateItem(idx, 'qty', Number(e.target.value))}
+                      className="glass-input px-2.5 py-2 font-mono text-[13px] text-center"
+                    />
+                  </div>
+
+                  <div className="col-span-6 sm:col-span-3 flex flex-col gap-1">
+                    <span className="text-[11px] text-[var(--dim)]">Rate ({draft.currency})</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.rate}
+                      onChange={(e) => updateItem(idx, 'rate', Number(e.target.value))}
+                      className="glass-input px-2.5 py-2 font-mono text-[13px] text-right"
+                    />
+                    <span className="font-mono text-[11px] text-[#ff8a3d] text-right">
+                      = {formatMoney((Number(item.qty) || 0) * (Number(item.rate) || 0), draft.currency)}
+                    </span>
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-1 flex justify-end pt-5">
+                    <button
+                      type="button"
+                      onClick={() => removeItem(idx)}
+                      disabled={draft.items.length <= 1}
+                      aria-label="Remove line item"
+                      className="p-2 rounded-lg text-rose-400 hover:bg-rose-500/15 disabled:opacity-30 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Discount / Tax / Totals */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--muted)]">Discount Type</span>
+                <select
+                  value={draft.discount_type}
+                  onChange={(e) => setDraft({ ...draft, discount_type: e.target.value })}
+                  className="glass-input px-3.5 py-2 text-[13.5px]"
+                >
+                  <option value="flat">Flat Amount ({draft.currency})</option>
+                  <option value="percent">Percentage (%)</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--muted)]">Discount Value</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={draft.discount_value}
+                  onChange={(e) => setDraft({ ...draft, discount_value: Number(e.target.value) })}
+                  className="glass-input px-3.5 py-2 font-mono text-[13.5px]"
+                />
+              </label>
+              <label className="flex flex-col gap-1 sm:col-span-2">
+                <span className="text-[12px] font-medium text-[var(--muted)]">Tax / GST (%)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={draft.tax_rate}
+                  onChange={(e) => setDraft({ ...draft, tax_rate: Number(e.target.value) })}
+                  className="glass-input px-3.5 py-2 font-mono text-[13.5px]"
+                />
+              </label>
+            </div>
+
+            <div className="lg:col-span-5 rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-2 text-[13.5px]">
+              <div className="flex justify-between text-[var(--muted)]">
+                <span>Subtotal</span>
+                <span className="font-mono">{formatMoney(totals.subtotal, draft.currency)}</span>
+              </div>
+              {totals.discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-400">
+                  <span>Discount</span>
+                  <span className="font-mono">- {formatMoney(totals.discountAmount, draft.currency)}</span>
+                </div>
+              )}
+              {totals.taxAmount > 0 && (
+                <div className="flex justify-between text-[var(--muted)]">
+                  <span>Tax ({draft.tax_rate}%)</span>
+                  <span className="font-mono">{formatMoney(totals.taxAmount, draft.currency)}</span>
+                </div>
+              )}
+              <div className="border-t border-[var(--line)] pt-2.5 mt-1 flex justify-between items-baseline">
+                <span className="font-semibold text-[var(--text)]">Grand Total</span>
+                <span className="font-serif text-[26px] text-[#ff5a00]">
+                  {formatMoney(totals.total, draft.currency)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Payment Terms & Notes */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Payment Terms</span>
+              <textarea
+                rows={3}
+                value={draft.payment_terms}
+                onChange={(e) => setDraft({ ...draft, payment_terms: e.target.value })}
+                className="glass-input px-3.5 py-2 text-[13px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Additional Notes</span>
+              <textarea
+                rows={3}
+                value={draft.notes}
+                onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+                className="glass-input px-3.5 py-2 text-[13px]"
+              />
+            </label>
+          </div>
+
+          {/* Authorized Signatory & Auto-Applied Default Stamp Panel */}
+          <div className="rounded-2xl border border-[#ff5a00]/30 bg-[var(--bg-elev)] p-4 flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[13.5px] font-semibold text-[var(--text)]">
+                  Authorized Signature &amp; Company Stamp
+                </p>
+                <p className="text-[12px] text-[var(--muted)]">
+                  {(hasDefaultSig || hasDefaultStamp) && !overrideSig
+                    ? 'Default signature & stamp from Branding & SEO are already applied to this quotation.'
+                    : 'Shown beside the client acceptance signature on the generated PDF.'}
+                </p>
+              </div>
+              {hasDefaultSig && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (overrideSig) {
+                      // Revert straight back to permanent default signature
+                      setDraft((prev) => ({
+                        ...prev,
+                        authorized_signature: settings.default_signature_url,
+                        authorized_name: prev.authorized_name || settings.default_signatory_name || '',
+                        authorized_role: prev.authorized_role || settings.default_signatory_role || 'Authorized Signatory',
+                        company_stamp: settings.default_stamp_url || prev.company_stamp || '',
+                        authorized_signed_at: prev.authorized_signed_at || new Date().toISOString(),
+                      }));
+                      setOverrideSig(false);
+                      notify.success('Restored default signature from Settings.');
+                    } else {
+                      setOverrideSig(true);
+                    }
+                  }}
+                  className="p-btn py-1.5 px-3.5 text-[12px]"
+                >
+                  <span>{overrideSig ? 'Use Default Signature' : 'Override for This Quote'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--muted)]">Authorized Signatory Name</span>
+                <input
+                  type="text"
+                  value={draft.authorized_name || ''}
+                  onChange={(e) => setDraft({ ...draft, authorized_name: e.target.value })}
+                  placeholder={settings?.default_signatory_name || settings?.site_name || 'Your Full Name'}
+                  className="glass-input px-3.5 py-2 text-[13.5px]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium text-[var(--muted)]">Designation / Role</span>
+                <input
+                  type="text"
+                  value={draft.authorized_role || 'Authorized Signatory'}
+                  onChange={(e) => setDraft({ ...draft, authorized_role: e.target.value })}
+                  placeholder="Founder & Architect"
+                  className="glass-input px-3.5 py-2 text-[13.5px]"
+                />
+              </label>
+            </div>
+
+            {/* Live Side-by-Side Preview of Applied Default Signature & Stamp */}
+            {!overrideSig && (draft.authorized_signature || hasDefaultSig || draft.company_stamp || hasDefaultStamp) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="rounded-xl bg-[#fffaf2] border border-[#e2d2be] p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#7d7064]">
+                      Applied Signature
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 text-[10.5px] font-semibold">
+                      Default Applied
+                    </span>
+                  </div>
+                  <div className="h-20 flex items-center justify-center overflow-hidden">
+                    {(draft.authorized_signature || settings?.default_signature_url) ? (
+                      <img
+                        src={draft.authorized_signature || settings?.default_signature_url}
+                        alt="Applied authorized signature"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[12px] text-[#a8998a]">No default signature uploaded</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#fffaf2] border border-[#e2d2be] p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#7d7064]">
+                      Applied Company Stamp
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 text-[10.5px] font-semibold">
+                      {(draft.company_stamp || settings?.default_stamp_url) ? 'Default Applied' : 'Optional'}
+                    </span>
+                  </div>
+                  <div className="h-20 flex items-center justify-center overflow-hidden">
+                    {(draft.company_stamp || settings?.default_stamp_url) ? (
+                      <img
+                        src={draft.company_stamp || settings?.default_stamp_url}
+                        alt="Applied company stamp"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[12px] text-[#a8998a]">Upload stamp in Branding &amp; SEO</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <SignaturePad
+                  label="Draw / Type Custom Signature (This Quote Only)"
+                  value={draft.authorized_signature || ''}
+                  defaultName={draft.authorized_name || settings?.default_signatory_name || settings?.site_name || ''}
+                  height={128}
+                  onChange={(dataUrl) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      authorized_signature: dataUrl,
+                      authorized_signed_at: dataUrl ? new Date().toISOString() : '',
+                    }))
+                  }
+                />
+
+                {(draft.company_stamp || settings?.default_stamp_url) && (
+                  <div className="flex items-center gap-3 pt-2 border-t border-[var(--line)]">
+                    <div className="w-16 h-16 rounded-xl bg-[#fffaf2] border border-[#e2d2be] flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                      <img
+                        src={draft.company_stamp || settings?.default_stamp_url}
+                        alt="Company stamp"
+                        className="max-w-full max-h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-semibold text-[var(--text)]">
+                        Company Stamp Auto-Applied
+                      </p>
+                      <p className="text-[11.5px] text-[var(--muted)]">
+                        Loaded from Admin → Branding &amp; SEO. Stamped beside your signature on the PDF.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="shrink-0 px-6 py-4 border-t border-[var(--line)] bg-[var(--bg-elev)] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={handlePreview} className="p-btn py-2 px-4 text-[13.5px]">
+              <Eye className="w-4 h-4" />
+              <span>Preview PDF</span>
+            </button>
+            <button type="button" onClick={handleDownload} className="p-btn py-2 px-4 text-[13.5px]">
+              <Download className="w-4 h-4" />
+              <span>Download PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleWhatsApp}
+              disabled={sharing}
+              className="p-btn py-2 px-4 text-[13.5px] !text-emerald-400"
+            >
+              {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+              <span>Share PDF on WhatsApp</span>
+            </button>
+          </div>
+
+          <button type="button" onClick={handleSave} className="p-btn p-btn-primary py-2.5 px-6 text-[14px]">
+            <Save className="w-4 h-4" />
+            <span>Apply to Order</span>
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

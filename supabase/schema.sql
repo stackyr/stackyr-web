@@ -1,0 +1,963 @@
+-- ============================================================================
+-- STACKYR Web — Complete Supabase Database Schema, RLS, Storage, RPC & Seeds
+-- Run this script in the Supabase Dashboard -> SQL Editor
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ============================================================================
+-- 1. TABLES
+-- ============================================================================
+
+-- 1.1 User Profiles (linked to auth.users)
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email TEXT,
+  full_name TEXT,
+  avatar_url TEXT,
+  role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client', 'admin')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.2 Site Settings (singleton row id = 1)
+CREATE TABLE IF NOT EXISTS public.site_settings (
+  id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  site_name TEXT NOT NULL DEFAULT 'STACKYR Web',
+  tagline TEXT NOT NULL DEFAULT 'Stacking Intelligence',
+  seo_title TEXT NOT NULL DEFAULT 'STACKYR Web — Stacking Intelligence',
+  seo_description TEXT NOT NULL DEFAULT 'Modern web agency & conversational AI client ordering platform for websites, e-commerce stores, SaaS platforms, and mobile apps.',
+  logo_url TEXT DEFAULT '',
+  logo_dark_url TEXT DEFAULT '',
+  icon_url TEXT DEFAULT '',
+  favicon_url TEXT DEFAULT '',
+  accent_color TEXT NOT NULL DEFAULT '#2563EB',
+  contact_email TEXT NOT NULL DEFAULT 'hello@stackyrweb.com',
+  admin_notification_email TEXT NOT NULL DEFAULT 'admin@stackyrweb.com',
+  phone TEXT NOT NULL DEFAULT '+1 (415) 890-3342',
+  whatsapp TEXT NOT NULL DEFAULT '+14158903342',
+  address TEXT NOT NULL DEFAULT '548 Market St, San Francisco, CA 94104',
+  working_hours TEXT NOT NULL DEFAULT 'Mon–Fri, 9:00 AM – 6:00 PM PST',
+  social_links JSONB NOT NULL DEFAULT '[{"label":"X / Twitter","url":"https://x.com"},{"label":"LinkedIn","url":"https://linkedin.com"},{"label":"GitHub","url":"https://github.com"}]'::jsonb,
+  banner_text TEXT DEFAULT 'Now booking Q1/Q2 2026 product sprints — get a confirmed quote in 4 hours.',
+  banner_active BOOLEAN NOT NULL DEFAULT FALSE,
+  footer_text TEXT NOT NULL DEFAULT '© 2026 STACKYR Web. All rights reserved.',
+  default_signatory_name TEXT DEFAULT '',
+  default_signatory_role TEXT DEFAULT 'Authorized Signatory',
+  default_signature_url TEXT DEFAULT '',
+  default_stamp_url TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Safe migration for existing databases adding default Quotation Signature & Stamp columns
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signatory_name TEXT DEFAULT '';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signatory_role TEXT DEFAULT 'Authorized Signatory';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signature_url TEXT DEFAULT '';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_stamp_url TEXT DEFAULT '';
+
+-- 1.3 Services
+CREATE TABLE IF NOT EXISTS public.services (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'websites',
+  short_desc TEXT NOT NULL DEFAULT '',
+  full_desc TEXT NOT NULL DEFAULT '',
+  icon TEXT NOT NULL DEFAULT 'Globe',
+  base_price NUMERIC NOT NULL DEFAULT 0,
+  timeline TEXT NOT NULL DEFAULT '2–4 Weeks',
+  features JSONB NOT NULL DEFAULT '[]'::jsonb,
+  is_featured BOOLEAN NOT NULL DEFAULT TRUE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.4 Site Pages & Legal CMS
+CREATE TABLE IF NOT EXISTS public.site_pages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  content_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  content_markdown TEXT NOT NULL DEFAULT '',
+  seo_title TEXT NOT NULL DEFAULT '',
+  seo_description TEXT NOT NULL DEFAULT '',
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.5 Conversational Form Steps
+CREATE TABLE IF NOT EXISTS public.form_steps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  step_key TEXT UNIQUE NOT NULL,
+  step_order INTEGER NOT NULL DEFAULT 1,
+  prompt TEXT NOT NULL,
+  helper_text TEXT NOT NULL DEFAULT '',
+  input_type TEXT NOT NULL DEFAULT 'cards' CHECK (input_type IN ('cards', 'multi_chips', 'budget_timeline', 'file_upload', 'contact_group', 'text', 'textarea', 'select')),
+  options JSONB NOT NULL DEFAULT '[]'::jsonb,
+  depends_on_key TEXT DEFAULT '',
+  depends_on_value TEXT DEFAULT '',
+  is_required BOOLEAN NOT NULL DEFAULT TRUE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.6 Orders
+CREATE TABLE IF NOT EXISTS public.orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code TEXT UNIQUE NOT NULL,
+  user_id UUID NULL REFERENCES auth.users(id) ON DELETE SET NULL,
+  service_slug TEXT NOT NULL DEFAULT '',
+  client_name TEXT NOT NULL,
+  client_email TEXT NOT NULL,
+  client_phone TEXT DEFAULT '',
+  answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  budget TEXT DEFAULT '',
+  timeline TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Received' CHECK (status IN ('Received', 'Reviewing', 'Approved', 'In Progress', 'Testing', 'Delivered', 'Cancelled')),
+  status_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  quote_amount NUMERIC NULL,
+  quotation_data JSONB NULL,
+  quotation_pdf_path TEXT DEFAULT '',
+  quotation_sent_at TIMESTAMPTZ NULL,
+  quotation_expires_at TIMESTAMPTZ NULL,
+  client_signed_at TIMESTAMPTZ NULL,
+  admin_message TEXT DEFAULT '',
+  internal_notes TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Safe migration for existing databases adding Quotation Builder & Digital Signature columns
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS quotation_data JSONB NULL;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS quotation_pdf_path TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS quotation_sent_at TIMESTAMPTZ NULL;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS quotation_expires_at TIMESTAMPTZ NULL;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS client_signed_at TIMESTAMPTZ NULL;
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE public.orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('Received', 'Reviewing', 'Approved', 'In Progress', 'Testing', 'Delivered', 'Cancelled'));
+
+-- 1.7 Contact Messages
+CREATE TABLE IF NOT EXISTS public.contact_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 2. HELPER FUNCTIONS & TRIGGERS
+-- ============================================================================
+
+-- Security-definer helper to check admin role without RLS recursion
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_profiles
+    WHERE id = auth.uid() AND role = 'admin'
+  );
+$$;
+
+-- Auto-update updated_at column
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_site_settings_updated ON public.site_settings;
+CREATE TRIGGER trg_site_settings_updated
+BEFORE UPDATE ON public.site_settings
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_site_pages_updated ON public.site_pages;
+CREATE TRIGGER trg_site_pages_updated
+BEFORE UPDATE ON public.site_pages
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_form_steps_updated ON public.form_steps;
+CREATE TRIGGER trg_form_steps_updated
+BEFORE UPDATE ON public.form_steps
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_orders_updated ON public.orders;
+CREATE TRIGGER trg_orders_updated
+BEFORE UPDATE ON public.orders
+FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Auto-create user_profiles row on new auth.users signup (Google OAuth or Email OTP)
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.user_profiles (id, email, full_name, avatar_url, role)
+  VALUES (
+    NEW.id,
+    NEW.email,
+    COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name', split_part(COALESCE(NEW.email, ''), '@', 1)),
+    COALESCE(NEW.raw_user_meta_data ->> 'avatar_url', NEW.raw_user_meta_data ->> 'picture', ''),
+    'client'
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.user_profiles.full_name),
+    avatar_url = COALESCE(NULLIF(EXCLUDED.avatar_url, ''), public.user_profiles.avatar_url);
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+AFTER INSERT ON auth.users
+FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- ============================================================================
+-- 3. STORAGE BUCKETS & POLICIES
+-- ============================================================================
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('brand-assets', 'brand-assets', TRUE)
+ON CONFLICT (id) DO UPDATE SET public = TRUE;
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('order-attachments', 'order-attachments', FALSE)
+ON CONFLICT (id) DO UPDATE SET public = FALSE;
+
+-- brand-assets: public read; admin write/delete
+DROP POLICY IF EXISTS "Public read brand assets" ON storage.objects;
+CREATE POLICY "Public read brand assets"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'brand-assets');
+
+DROP POLICY IF EXISTS "Admin upload brand assets" ON storage.objects;
+CREATE POLICY "Admin upload brand assets"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (bucket_id = 'brand-assets' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin update brand assets" ON storage.objects;
+CREATE POLICY "Admin update brand assets"
+ON storage.objects FOR UPDATE
+TO authenticated
+USING (bucket_id = 'brand-assets' AND public.is_admin())
+WITH CHECK (bucket_id = 'brand-assets' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin delete brand assets" ON storage.objects;
+CREATE POLICY "Admin delete brand assets"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (bucket_id = 'brand-assets' AND public.is_admin());
+
+-- order-attachments: authenticated client upload only; admin read/delete
+DROP POLICY IF EXISTS "Anyone upload order attachments" ON storage.objects;
+DROP POLICY IF EXISTS "Authenticated upload order attachments" ON storage.objects;
+CREATE POLICY "Authenticated upload order attachments"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (bucket_id = 'order-attachments');
+
+DROP POLICY IF EXISTS "Admin read order attachments" ON storage.objects;
+CREATE POLICY "Admin read order attachments"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (bucket_id = 'order-attachments' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin delete order attachments" ON storage.objects;
+CREATE POLICY "Admin delete order attachments"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (bucket_id = 'order-attachments' AND public.is_admin());
+
+-- ============================================================================
+-- 4. ROW LEVEL SECURITY (RLS)
+-- ============================================================================
+
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.site_pages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.form_steps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
+
+-- user_profiles
+DROP POLICY IF EXISTS "Users read own profile" ON public.user_profiles;
+CREATE POLICY "Users read own profile"
+ON public.user_profiles FOR SELECT
+TO authenticated
+USING (id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "Users update own profile metadata" ON public.user_profiles;
+CREATE POLICY "Users update own profile metadata"
+ON public.user_profiles FOR UPDATE
+TO authenticated
+USING (id = auth.uid() OR public.is_admin())
+WITH CHECK (
+  public.is_admin()
+  OR (id = auth.uid() AND role = (SELECT up.role FROM public.user_profiles up WHERE up.id = auth.uid()))
+);
+
+DROP POLICY IF EXISTS "Admin full access user_profiles" ON public.user_profiles;
+CREATE POLICY "Admin full access user_profiles"
+ON public.user_profiles FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- site_settings
+DROP POLICY IF EXISTS "Public read site_settings" ON public.site_settings;
+CREATE POLICY "Public read site_settings"
+ON public.site_settings FOR SELECT
+TO anon, authenticated
+USING (TRUE);
+
+DROP POLICY IF EXISTS "Admin manage site_settings" ON public.site_settings;
+CREATE POLICY "Admin manage site_settings"
+ON public.site_settings FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- services
+DROP POLICY IF EXISTS "Public read active services" ON public.services;
+CREATE POLICY "Public read active services"
+ON public.services FOR SELECT
+TO anon, authenticated
+USING (is_active = TRUE OR public.is_admin());
+
+DROP POLICY IF EXISTS "Admin manage services" ON public.services;
+CREATE POLICY "Admin manage services"
+ON public.services FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- site_pages
+DROP POLICY IF EXISTS "Public read published site_pages" ON public.site_pages;
+CREATE POLICY "Public read published site_pages"
+ON public.site_pages FOR SELECT
+TO anon, authenticated
+USING (is_published = TRUE OR public.is_admin());
+
+DROP POLICY IF EXISTS "Admin manage site_pages" ON public.site_pages;
+CREATE POLICY "Admin manage site_pages"
+ON public.site_pages FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- form_steps
+DROP POLICY IF EXISTS "Public read active form_steps" ON public.form_steps;
+CREATE POLICY "Public read active form_steps"
+ON public.form_steps FOR SELECT
+TO anon, authenticated
+USING (is_active = TRUE OR public.is_admin());
+
+DROP POLICY IF EXISTS "Admin manage form_steps" ON public.form_steps;
+CREATE POLICY "Admin manage form_steps"
+ON public.form_steps FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- orders (strictly authenticated clients only — login required to place orders)
+DROP POLICY IF EXISTS "Public insert orders" ON public.orders;
+DROP POLICY IF EXISTS "Authenticated insert own orders" ON public.orders;
+CREATE POLICY "Authenticated insert own orders"
+ON public.orders FOR INSERT
+TO authenticated
+WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "Client read own orders" ON public.orders;
+CREATE POLICY "Client read own orders"
+ON public.orders FOR SELECT
+TO authenticated
+USING (
+  user_id = auth.uid()
+  OR LOWER(client_email) = LOWER(COALESCE(auth.email(), ''))
+  OR public.is_admin()
+);
+
+DROP POLICY IF EXISTS "Admin manage orders" ON public.orders;
+CREATE POLICY "Admin manage orders"
+ON public.orders FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- contact_messages
+DROP POLICY IF EXISTS "Public insert contact_messages" ON public.contact_messages;
+CREATE POLICY "Public insert contact_messages"
+ON public.contact_messages FOR INSERT
+TO anon, authenticated
+WITH CHECK (TRUE);
+
+DROP POLICY IF EXISTS "Admin manage contact_messages" ON public.contact_messages;
+CREATE POLICY "Admin manage contact_messages"
+ON public.contact_messages FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- ============================================================================
+-- 4.1 SCHEMA & TABLE GRANTS (Required alongside RLS for PostgREST anon/auth)
+-- ============================================================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- Anon privileges (strictly read public config/catalog, insert contact messages only)
+GRANT SELECT ON public.site_settings TO anon;
+GRANT SELECT ON public.services TO anon;
+GRANT SELECT ON public.site_pages TO anon;
+GRANT SELECT ON public.form_steps TO anon;
+REVOKE INSERT ON public.orders FROM anon;
+GRANT INSERT ON public.contact_messages TO anon;
+
+-- Authenticated privileges (RLS enforces client vs admin access on every row)
+GRANT ALL ON public.site_settings TO authenticated;
+GRANT ALL ON public.services TO authenticated;
+GRANT ALL ON public.site_pages TO authenticated;
+GRANT ALL ON public.form_steps TO authenticated;
+GRANT ALL ON public.orders TO authenticated;
+GRANT ALL ON public.contact_messages TO authenticated;
+GRANT ALL ON public.user_profiles TO authenticated;
+
+-- ============================================================================
+-- 5. SAFE PUBLIC TRACKING, QUOTATION APPROVAL & 7-DAY AUTO-CANCEL RPCS
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.auto_cancel_expired_quotations()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count INTEGER;
+BEGIN
+  UPDATE public.orders
+  SET
+    status = 'Cancelled',
+    status_history = COALESCE(status_history, '[]'::jsonb) || jsonb_build_array(
+      jsonb_build_object(
+        'status', 'Cancelled',
+        'note', 'Auto-cancelled: Quotation was not signed within 7 days.',
+        'timestamp', NOW()
+      )
+    ),
+    updated_at = NOW()
+  WHERE quotation_expires_at IS NOT NULL
+    AND quotation_expires_at < NOW()
+    AND client_signed_at IS NULL
+    AND status IN ('Received', 'Reviewing');
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.auto_cancel_expired_quotations() TO anon, authenticated;
+
+DROP FUNCTION IF EXISTS public.track_order(TEXT, TEXT);
+CREATE OR REPLACE FUNCTION public.track_order(p_order_code TEXT, p_email TEXT)
+RETURNS TABLE (
+  id UUID,
+  order_code TEXT,
+  service_slug TEXT,
+  client_name TEXT,
+  answers JSONB,
+  budget TEXT,
+  timeline TEXT,
+  status TEXT,
+  status_history JSONB,
+  quote_amount NUMERIC,
+  quotation_data JSONB,
+  quotation_pdf_path TEXT,
+  quotation_sent_at TIMESTAMPTZ,
+  quotation_expires_at TIMESTAMPTZ,
+  client_signed_at TIMESTAMPTZ,
+  admin_message TEXT,
+  created_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM public.auto_cancel_expired_quotations();
+
+  RETURN QUERY
+  SELECT
+    o.id,
+    o.order_code,
+    o.service_slug,
+    o.client_name,
+    o.answers,
+    o.budget,
+    o.timeline,
+    o.status,
+    o.status_history,
+    o.quote_amount,
+    o.quotation_data,
+    o.quotation_pdf_path,
+    o.quotation_sent_at,
+    o.quotation_expires_at,
+    o.client_signed_at,
+    o.admin_message,
+    o.created_at,
+    o.updated_at
+  FROM public.orders o
+  WHERE LOWER(TRIM(o.order_code)) = LOWER(TRIM(p_order_code))
+    AND LOWER(TRIM(o.client_email)) = LOWER(TRIM(p_email))
+  LIMIT 1;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.track_order(TEXT, TEXT) TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.approve_quotation(
+  p_order_code TEXT,
+  p_email TEXT,
+  p_client_signature TEXT,
+  p_signer_name TEXT
+)
+RETURNS TABLE (
+  id UUID,
+  order_code TEXT,
+  status TEXT,
+  status_history JSONB,
+  quotation_data JSONB,
+  client_signed_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders%ROWTYPE;
+BEGIN
+  PERFORM public.auto_cancel_expired_quotations();
+
+  SELECT * INTO v_order
+  FROM public.orders o
+  WHERE LOWER(TRIM(o.order_code)) = LOWER(TRIM(p_order_code))
+    AND LOWER(TRIM(o.client_email)) = LOWER(TRIM(p_email))
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found or email mismatch.';
+  END IF;
+
+  IF v_order.status = 'Cancelled' THEN
+    RAISE EXCEPTION 'This quotation has expired or was cancelled.';
+  END IF;
+
+  IF v_order.quotation_expires_at IS NOT NULL AND v_order.quotation_expires_at < NOW() THEN
+    RAISE EXCEPTION 'This quotation expired after 7 days without signature.';
+  END IF;
+
+  IF v_order.quotation_data IS NULL THEN
+    RAISE EXCEPTION 'No quotation is available to sign yet.';
+  END IF;
+
+  UPDATE public.orders o
+  SET
+    status = 'Approved',
+    client_signed_at = NOW(),
+    quotation_data = COALESCE(o.quotation_data, '{}'::jsonb) || jsonb_build_object(
+      'client_signature', p_client_signature,
+      'client_signer_name', TRIM(p_signer_name),
+      'client_signed_at', NOW()
+    ),
+    status_history = COALESCE(o.status_history, '[]'::jsonb) || jsonb_build_array(
+      jsonb_build_object(
+        'status', 'Approved',
+        'note', 'Quotation digitally signed and confirmed by ' || TRIM(p_signer_name),
+        'timestamp', NOW()
+      )
+    ),
+    updated_at = NOW()
+  WHERE o.id = v_order.id
+  RETURNING o.id, o.order_code, o.status, o.status_history, o.quotation_data, o.client_signed_at
+  INTO id, order_code, status, status_history, quotation_data, client_signed_at;
+
+  RETURN NEXT;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.approve_quotation(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+
+-- Enable Realtime on orders and contact_messages (idempotent)
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.contact_messages;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- ============================================================================
+-- 6. SEED DATA
+-- ============================================================================
+
+-- 6.1 Default Site Settings
+INSERT INTO public.site_settings (
+  id, site_name, tagline, seo_title, seo_description, accent_color,
+  contact_email, admin_notification_email, phone, whatsapp, address, working_hours,
+  social_links, banner_text, banner_active, footer_text
+) VALUES (
+  1,
+  'STACKYR Web',
+  'Stacking Intelligence',
+  'STACKYR Web — Stacking Intelligence',
+  'Build modern websites, e-commerce stores, SaaS platforms, and mobile apps through our conversational AI order studio.',
+  '#2563EB',
+  'hello@stackyrweb.com',
+  'admin@stackyrweb.com',
+  '+1 (415) 890-3342',
+  '+14158903342',
+  '548 Market St, San Francisco, CA 94104',
+  'Mon–Fri, 9:00 AM – 6:00 PM PST',
+  '[
+    {"label": "X / Twitter", "url": "https://x.com"},
+    {"label": "LinkedIn", "url": "https://linkedin.com"},
+    {"label": "GitHub", "url": "https://github.com"}
+  ]'::jsonb,
+  'Now booking Q1 2026 sprints — scope your build in 2 minutes and lock in a 4-hour architect quote.',
+  FALSE,
+  '© 2026 STACKYR Web. All rights reserved.'
+) ON CONFLICT (id) DO NOTHING;
+
+-- 6.2 Starter Services (4 core services)
+INSERT INTO public.services (slug, title, category, short_desc, full_desc, icon, base_price, timeline, features, is_featured, is_active, sort_order)
+VALUES
+(
+  'business-website',
+  'Business Website',
+  'websites',
+  'Ideal for startups, agencies, and service brands needing fast conversion.',
+  'A custom-engineered, high-converting brand and marketing website built with modern frontend architecture, technical SEO, headless CMS editing, and liquid-smooth animations.',
+  'Globe',
+  1800,
+  '2–3 Weeks',
+  '["Up to 8 custom pages", "Headless CMS & blog", "Technical SEO & analytics", "30-day launch support"]'::jsonb,
+  TRUE,
+  TRUE,
+  1
+),
+(
+  'e-commerce-store',
+  'E-Commerce Store',
+  'websites',
+  'Bespoke storefront engineered for high average order value.',
+  'Custom online storefront with lightning-fast product discovery, frictionless checkout, Stripe and Apple Pay integration, inventory sync, and automated order notifications.',
+  'ShoppingBag',
+  2900,
+  '3–4 Weeks',
+  '["Custom product & cart UI", "Stripe / Apple Pay checkout", "Inventory & tax automation", "Order email & WhatsApp alerts"]'::jsonb,
+  TRUE,
+  TRUE,
+  2
+),
+(
+  'web-app-saas',
+  'Web App / SaaS',
+  'webapps',
+  'Full-stack SaaS MVP or internal operations platform built to scale.',
+  'Production-ready web application or multi-tenant SaaS platform complete with authentication, role-based access control, subscription billing, interactive dashboards, and REST/GraphQL APIs.',
+  'Boxes',
+  4500,
+  '4–6 Weeks',
+  '["Auth, RBAC & workspaces", "Subscription billing engine", "Admin dashboard & APIs", "CI/CD & cloud deployment"]'::jsonb,
+  TRUE,
+  TRUE,
+  3
+),
+(
+  'mobile-app',
+  'Mobile App',
+  'mobile',
+  'Cross-platform iOS & Android application with fluid native gestures.',
+  'End-to-end iOS and Android mobile application featuring offline-first data sync, push notifications, biometric authentication, in-app payments, and full App Store & Play Store submission.',
+  'Smartphone',
+  6200,
+  '6–8 Weeks',
+  '["iOS & Android builds", "Push notifications & offline", "Biometric auth & payments", "App Store & Play submission"]'::jsonb,
+  TRUE,
+  TRUE,
+  4
+)
+ON CONFLICT (slug) DO NOTHING;
+
+-- 6.3 Starter Conversational Form Steps (7 steps, including conditional branching)
+INSERT INTO public.form_steps (step_key, step_order, prompt, helper_text, input_type, options, depends_on_key, depends_on_value, is_required, is_active)
+VALUES
+(
+  'project_type',
+  1,
+  'Hey! What kind of digital product are we building for you today?',
+  'Pick a starting blueprint to calibrate your live estimate.',
+  'cards',
+  '[
+    {"value": "business-website", "label": "Business Website", "desc": "High-converting brand & marketing site.", "icon": "Globe", "price": 1800},
+    {"value": "e-commerce-store", "label": "E-Commerce Store", "desc": "Custom storefront with fast checkout.", "icon": "ShoppingBag", "price": 2900},
+    {"value": "web-app-saas", "label": "Web App / SaaS", "desc": "Dashboards, auth, billing, and APIs.", "icon": "Boxes", "price": 4500},
+    {"value": "mobile-app", "label": "Mobile App", "desc": "iOS & Android native experience.", "icon": "Smartphone", "price": 6200},
+    {"value": "website-redesign", "label": "Redesign & Modernization", "desc": "Upgrade an existing product with liquid glass UI and faster performance.", "icon": "Wand2", "price": 1600, "fullWidth": true}
+  ]'::jsonb,
+  '',
+  '',
+  TRUE,
+  TRUE
+),
+(
+  'core_features',
+  2,
+  'Which core capabilities should we stack into your build?',
+  'Select all features you need; pricing updates live.',
+  'multi_chips',
+  '[
+    {"value": "Admin Panel", "label": "Admin Panel", "icon": "ShieldCheck", "cost": 600},
+    {"value": "Payment Gateway", "label": "Payment Gateway", "icon": "CreditCard", "cost": 450},
+    {"value": "User Auth", "label": "User Auth", "icon": "KeyRound", "cost": 400},
+    {"value": "WhatsApp Integration", "label": "WhatsApp Integration", "icon": "MessageCircle", "cost": 250},
+    {"value": "Booking System", "label": "Booking System", "icon": "Calendar", "cost": 550},
+    {"value": "AI Chatbot", "label": "AI Chatbot", "icon": "Bot", "cost": 750},
+    {"value": "Analytics", "label": "Analytics", "icon": "BarChart3", "cost": 300}
+  ]'::jsonb,
+  '',
+  '',
+  FALSE,
+  TRUE
+),
+(
+  'saas_architecture',
+  3,
+  'How should we structure your SaaS tenancy & billing?',
+  'Tailored architecture options for Web App / SaaS builds.',
+  'cards',
+  '[
+    {"value": "Single-Tenant MVP", "label": "Single-Tenant MVP", "desc": "Fast launch for individual user accounts and core workflows.", "icon": "User", "price": 0},
+    {"value": "Multi-Tenant Teams", "label": "Multi-Tenant Workspaces", "desc": "Organizations, team invites, RBAC roles, and seat-based Stripe billing.", "icon": "Building2", "price": 900}
+  ]'::jsonb,
+  'project_type',
+  'web-app-saas',
+  FALSE,
+  TRUE
+),
+(
+  'design_vibe',
+  4,
+  'What visual direction feels right for your brand?',
+  'Choose an aesthetic for your UI system.',
+  'cards',
+  '[
+    {"value": "Minimal & Clean", "label": "Minimal & Clean", "desc": "Crisp typography, airy whitespace, and focused hierarchy.", "icon": "Sparkles"},
+    {"value": "Liquid Glass", "label": "Liquid Glass", "desc": "Frosted translucent surfaces, soft mesh gradients, and pill geometry.", "icon": "Layers"},
+    {"value": "Dark Futuristic", "label": "Dark Futuristic", "desc": "Deep slate surfaces with sharp electric accents.", "icon": "Moon"},
+    {"value": "Corporate Trust", "label": "Corporate Trust", "desc": "Structured editorial grid built for enterprise credibility.", "icon": "Briefcase"}
+  ]'::jsonb,
+  '',
+  '',
+  TRUE,
+  TRUE
+),
+(
+  'budget_timeline',
+  5,
+  'What is your target budget and launch window?',
+  'Slide to adjust your target range and select a timeline.',
+  'budget_timeline',
+  '{
+    "minBudget": 1500,
+    "maxBudget": 15000,
+    "stepBudget": 500,
+    "defaultBudget": 3500,
+    "timelines": ["ASAP (1–2 Weeks)", "2–4 Weeks", "1–2 Months", "Flexible"]
+  }'::jsonb,
+  '',
+  '',
+  TRUE,
+  TRUE
+),
+(
+  'reference_assets',
+  6,
+  'Got any brand assets or inspiration links to share?',
+  'Upload logos or drop a reference URL (optional).',
+  'file_upload',
+  '{
+    "placeholder": "https://linear.app",
+    "maxSizeMB": 25,
+    "accepted": "PDF, PNG, JPG, SVG, FIG, DOCX"
+  }'::jsonb,
+  '',
+  '',
+  FALSE,
+  TRUE
+),
+(
+  'contact_details',
+  7,
+  'Where should we send your instant quote and Order ID?',
+  'Enter your contact details to generate your tracking workspace.',
+  'contact_group',
+  '{}'::jsonb,
+  '',
+  '',
+  TRUE,
+  TRUE
+)
+ON CONFLICT (step_key) DO NOTHING;
+
+-- 6.4 Starter Site Pages & Legal CMS
+INSERT INTO public.site_pages (slug, title, seo_title, seo_description, content_json, content_markdown, is_published)
+VALUES
+(
+  'home',
+  'Home',
+  'STACKYR Web — Stacking Intelligence',
+  'Scope your website, e-commerce store, SaaS web app, or mobile app in under 2 minutes with transparent pricing and live milestone tracking.',
+  '{
+    "hero_badge": "Stacking Intelligence",
+    "hero_title": "Build Modern Websites & Apps Without the Hassle",
+    "hero_subtitle": "Scope your product through an intelligent 2-minute conversation, lock in transparent pricing, and track every build milestone in real time.",
+    "hero_cta_primary": "Start Your Project",
+    "hero_cta_secondary": "Explore Services",
+    "chat_preview": {
+      "title": "STACKYR Scope Assistant",
+      "subtitle": "Instant estimate engine ready",
+      "version": "v2.4",
+      "assistant_prompt": "Hi! What would you like to build today?",
+      "quick_prompts": [
+        {"label": "Business Website", "prompt": "A conversion-focused business website with CMS."},
+        {"label": "E-Commerce Store", "prompt": "An e-commerce store with custom checkout."},
+        {"label": "Web App / SaaS", "prompt": "A SaaS web app with Stripe billing and an admin dashboard."}
+      ]
+    },
+    "services_heading": "Engineered Digital Products",
+    "services_subheading": "Transparent starting scopes built on modern, maintainable stacks.",
+    "process_heading": "How Stacking Intelligence Works",
+    "process_subheading": "From initial idea to production launch in four transparent stages.",
+    "process_steps": [
+      {"step": 1, "title": "Chat Your Requirements", "desc": "Answer guided questions about your product type, features, and aesthetic."},
+      {"step": 2, "title": "Get Instant Estimate", "desc": "Receive a live scope breakdown, timeline, and locked-in quote."},
+      {"step": 3, "title": "Design & Build", "desc": "Watch milestones progress in your live order tracker with weekly previews."},
+      {"step": 4, "title": "Launch & Support", "desc": "Full code ownership, cloud deployment, and 30-day post-launch care."}
+    ],
+    "showcase_heading": "Selected Work & Blueprints",
+    "showcase_subheading": "Crafted interfaces shipping across SaaS, commerce, and mobile.",
+    "showcase_items": [
+      {"title": "Meridian Pay Analytics", "subtitle": "Web App / SaaS • Delivered in 5 Weeks", "tag": "SaaS", "image": "/images/image_1.png", "colSpan": "md:col-span-7"},
+      {"title": "Vespera Botanics", "subtitle": "E-Commerce Store • +42% Checkout Rate", "tag": "Commerce", "image": "/images/image_2.png", "colSpan": "md:col-span-5"},
+      {"title": "Kova AI Companion", "subtitle": "iOS & Android App • 4.9★ App Store", "tag": "Mobile", "image": "/images/image_3.png", "colSpan": "md:col-span-5"},
+      {"title": "Northstar Ventures", "subtitle": "Business Website • 99 Lighthouse Score", "tag": "Web", "image": "/images/image_4.png", "colSpan": "md:col-span-7"}
+    ],
+    "faq_heading": "Frequently Asked Questions",
+    "faq_subheading": "Everything you need to know before starting your build.",
+    "faqs": [
+      {"q": "How accurate is the AI Order Studio estimate?", "a": "Our estimator is calibrated against 140+ shipped agency builds. Your live range reflects real engineering hours, and a senior architect confirms your fixed quote within 4 business hours."},
+      {"q": "Do I own 100% of the source code and Figma files?", "a": "Yes. On final delivery, the Git repository, Figma design system, and cloud infrastructure transfer completely to your team with zero lock-in."},
+      {"q": "How do I track progress after placing an order?", "a": "You receive a unique Order ID (such as STK-2026-104) immediately upon submission. Enter it on our Order Tracker page anytime to inspect milestone timestamps and staging links."}
+    ],
+    "cta_banner": {
+      "title": "Ready to Stack Your Next Digital Product?",
+      "subtitle": "Launch our conversational AI assistant to scope your website, store, or app in under two minutes.",
+      "button_text": "Launch AI Requirement Assistant"
+    }
+  }'::jsonb,
+  '',
+  TRUE
+),
+(
+  'about',
+  'About STACKYR Web',
+  'About Us — STACKYR Web',
+  'Learn how STACKYR Web combines senior product engineering with conversational scoping to ship faster.',
+  '{
+    "badge": "About Our Studio",
+    "headline": "Engineering Digital Products With Zero Agency Friction",
+    "subheadline": "We replaced opaque 3-week discovery calls with guided product scoping, transparent pricing, and real-time build visibility.",
+    "stats": [
+      {"label": "Products Shipped", "value": "140+"},
+      {"label": "Avg. Quote Turnaround", "value": "< 4 hrs"},
+      {"label": "Client Retention", "value": "94%"},
+      {"label": "Code Ownership", "value": "100%"}
+    ]
+  }'::jsonb,
+  E'## Our Philosophy\n\nGreat software should not require weeks of sales calls just to understand scope and budget. At **STACKYR Web**, every engagement starts inside our interactive AI Order Studio, pairing instant scope calibration with senior engineering review.\n\n## How We Build\n\n- **Modern Foundations**: React, Next.js, Tailwind CSS, Supabase, PostgreSQL, and native-grade mobile architectures.\n- **Weekly Staging Previews**: Every milestone is visible in your live Order Tracker so you never wonder where your build stands.\n- **Full Ownership**: Upon completion, 100% of repositories, design tokens, and cloud configurations transfer directly to you.\n\n## Our Team\n\nFounded by product architects and full-stack engineers, we work as an embedded build squad for ambitious founders, startups, and modern enterprises.',
+  TRUE
+),
+(
+  'contact',
+  'Contact Us',
+  'Contact — STACKYR Web',
+  'Get in touch with STACKYR Web for custom product engineering, quotes, or partnership inquiries.',
+  '{
+    "badge": "Get In Touch",
+    "headline": "Let’s Talk About Your Next Build",
+    "subheadline": "Have a custom requirement, timeline question, or enterprise partnership? Send us a direct message and a lead architect will reply shortly."
+  }'::jsonb,
+  E'Prefer instant scoping? Launch our **AI Order Studio** anytime to get a live estimate in under 2 minutes, or send us a message using the form alongside our direct channels.',
+  TRUE
+),
+(
+  'privacy-policy',
+  'Privacy Policy',
+  'Privacy Policy — STACKYR Web',
+  'How STACKYR Web collects, protects, and processes client information and project briefs.',
+  '{}'::jsonb,
+  E'## 1. Information We Collect\n\nWhen you submit a project brief, contact inquiry, or create a client account on STACKYR Web, we collect only the information necessary to scope, build, and deliver your digital product—such as your name, email address, phone/WhatsApp number, project requirements, and uploaded reference files.\n\n## 2. How We Use Your Data\n\n- Generating accurate project estimates and formal quotes.\n- Sending transactional order confirmations and milestone status updates.\n- Authenticating your client dashboard via Google OAuth or passwordless Email OTP.\n- Providing ongoing engineering and launch support.\n\n## 3. Data Storage & Security\n\nAll project records, files, and authentication sessions are secured using Supabase PostgreSQL with strict Row Level Security (RLS). Reference attachments are stored in private access-controlled buckets accessible only to authorized project architects.\n\n## 4. Third-Party Services\n\nWe use trusted infrastructure providers (such as Supabase for database/auth and Resend for transactional email delivery) solely to operate the platform. We never sell or rent your data to third parties.\n\n## 5. Your Rights\n\nYou may request access to, correction of, or deletion of your personal data and uploaded assets at any time by contacting us via our Contact page.',
+  TRUE
+),
+(
+  'terms',
+  'Terms & Conditions',
+  'Terms & Conditions — STACKYR Web',
+  'Terms of service governing project scoping, quotes, intellectual property, and delivery at STACKYR Web.',
+  '{}'::jsonb,
+  E'## 1. Project Scoping & Quotes\n\nEstimates generated inside the AI Order Studio provide a calibrated baseline range based on selected deliverables. A confirmed fixed-price quote and milestone schedule are issued by a senior STACKYR Web architect upon reviewing your brief.\n\n## 2. Intellectual Property & Ownership\n\nUpon full payment of agreed project milestones, clients receive 100% ownership of custom source code, design systems, and deliverables created specifically for their project.\n\n## 3. Client Responsibilities\n\nClients agree to provide timely feedback, brand assets, and third-party account credentials required to meet target launch windows.\n\n## 4. Confidentiality\n\nAll briefs, uploaded documents, proprietary workflows, and business concepts submitted through STACKYR Web are treated as strictly confidential.\n\n## 5. Revisions & Post-Launch Support\n\nEach package includes structured milestone reviews and post-launch technical support as detailed in your confirmed project proposal.',
+  TRUE
+),
+(
+  'refund-policy',
+  'Refund Policy',
+  'Refund Policy — STACKYR Web',
+  'Clear milestone-based cancellation and refund terms for STACKYR Web projects.',
+  '{}'::jsonb,
+  E'## 1. Initial Brief & Scoping\n\nSubmitting a project brief and receiving a quote inside the AI Order Studio is 100% free with zero obligation.\n\n## 2. Deposit & Milestone Cancellation\n\nIf you cancel a confirmed build before sprint kickoff work begins, any unallocated kickoff deposit is eligible for a full refund minus payment processing fees.\n\n## 3. In-Progress Sprints\n\nOnce design or engineering milestones are underway, refunds are prorated fairly based on completed deliverables and logged engineering hours. All completed work up to the cancellation date is handed over cleanly.\n\n## 4. Requesting a Review\n\nTo request a cancellation or billing review, reach out via your Order Tracker email thread or our Contact page with your Order ID.',
+  TRUE
+),
+(
+  'cookies',
+  'Cookie Policy',
+  'Cookie Policy — STACKYR Web',
+  'How STACKYR Web uses essential cookies and local storage for authentication and draft saving.',
+  '{}'::jsonb,
+  E'## 1. What We Store\n\nSTACKYR Web uses minimal essential browser storage and cookies strictly required for platform functionality.\n\n## 2. Essential Storage Categories\n\n- **Authentication Session**: Keeps you securely signed in when using Google OAuth or Email OTP on `/my-orders` and `/admin`.\n- **Order Draft Auto-Save**: Uses `localStorage` so your progress inside the AI Order Studio is preserved if you refresh or return later.\n- **Theme Preference**: Remembers your Light or Dark Liquid Glass display preference.\n\n## 3. Managing Preferences\n\nYou can clear cookies and local storage anytime via your browser settings.',
+  TRUE
+)
+ON CONFLICT (slug) DO NOTHING;

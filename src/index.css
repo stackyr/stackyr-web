@@ -1,0 +1,747 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================
+   STACKYR Web — Warm Espresso & Signal Orange Design System
+   Exact visual language inspired by Peelo landing architecture
+   ========================================================= */
+
+:root {
+  color-scheme: light;
+  --bg: #faf4ec;
+  --bg-elev: #f3e9dc;
+  --card: #fffaf2;
+  --card-2: #f6ede1;
+  --line: #e2d2be;
+  --line-hover: #c9a787;
+  --text: #180d05;
+  --muted: #6e5c4c;
+  --dim: #8c7a68;
+  --orange: #ff5a00;
+  --orange-2: #ff8a3d;
+  --ember: #c74300;
+  --accent: #ff5a00;
+  --accent-rgb: 255 90 0;
+  --overlay: rgba(20, 10, 4, 0.72);
+  --sans: "Bricolage Grotesque", "Arial Narrow", Arial, sans-serif;
+  --serif: "Gloock", Georgia, "Times New Roman", serif;
+  --pad: 80px;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg: #0a0908;
+  --bg-elev: #110e0c;
+  --card: #15120f;
+  --card-2: #1f1a16;
+  --line: #2b241e;
+  --line-hover: #4a3526;
+  --text: #fff3e6;
+  --muted: #a8998a;
+  --dim: #7d7064;
+  --overlay: rgba(10, 9, 8, 0.74);
+}
+
+@media (max-width: 1199.98px) {
+  :root { --pad: 40px; }
+}
+@media (max-width: 809.98px) {
+  :root { --pad: 24px; }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.48;
+  letter-spacing: -0.01em;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variation-settings: "opsz" 14;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+::selection {
+  background: var(--orange);
+  color: #0a0908;
+}
+
+:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(168, 153, 138, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 90, 0, 0.65);
+}
+
+.peelo-container {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+}
+
+@layer components {
+  /* ---------- Peelo Signature Pill Buttons ---------- */
+  .p-btn,
+  .cut-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font: 500 15.5px/1.35 var(--sans);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--card-2), var(--card));
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .p-btn:hover:not(:disabled),
+  .cut-btn:hover:not(:disabled) {
+    border-color: var(--line-hover);
+  }
+  .p-btn:active:not(:disabled),
+  .cut-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .p-btn-ico {
+    width: 16px;
+    height: 16px;
+    overflow: hidden;
+    position: relative;
+    display: inline-flex;
+  }
+  .p-btn-ico > span {
+    display: flex;
+    gap: 6px;
+    transform: translateX(-22px);
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .p-btn:hover .p-btn-ico > span,
+  .cut-btn:hover .p-btn-ico > span {
+    transform: translateX(0);
+  }
+  .p-btn-ico svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+
+  .p-btn-primary,
+  .btn-liquid {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: linear-gradient(180deg, var(--orange-2), var(--orange));
+    color: #140800 !important;
+    font-weight: 600;
+  }
+  .p-btn-primary::before,
+  .btn-liquid::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, #ff7a24, var(--ember));
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    z-index: 0;
+  }
+  .p-btn-primary:hover:not(:disabled)::before,
+  .btn-liquid:hover:not(:disabled)::before {
+    opacity: 1;
+  }
+  .p-btn-primary > *,
+  .btn-liquid > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .btn-glass {
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+  .btn-glass:hover:not(:disabled) {
+    border-color: var(--line-hover);
+    background: var(--card-2);
+  }
+
+  /* ---------- Cards (Shared across Public + Admin Dashboard) ---------- */
+  .glass-panel,
+  .cut-card {
+    position: relative;
+    border-radius: 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--text);
+    transition: border-color 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.25s ease;
+  }
+  .glass-panel-lg,
+  .cut-card-lg {
+    position: relative;
+    border-radius: 26px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--text);
+    transition: border-color 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .cut-card-hover:hover {
+    border-color: var(--line-hover);
+    transform: translate3d(0, -2px, 0);
+  }
+
+  .cut-badge {
+    position: relative;
+    border-radius: 9999px;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .drop-orb {
+    position: relative;
+    border-radius: 12px;
+    background: rgba(255, 90, 0, 0.08);
+    border: 1px solid rgba(255, 90, 0, 0.24);
+    color: var(--orange-2);
+    transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+  }
+  .cut-card-hover:hover .drop-orb {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: #140800;
+  }
+
+  /* ---------- Typography Helpers ---------- */
+  .peelo-h1 {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-variation-settings: "wdth" 75, "opsz" 96;
+    font-size: clamp(3.6rem, 11.2vw, 11.5rem);
+    line-height: 0.86;
+    letter-spacing: -0.035em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--text);
+  }
+  .peelo-h2 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(2.15rem, 4.4vw, 3.65rem);
+    line-height: 1.09;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    color: var(--text);
+  }
+  .text-liquid-gradient {
+    color: var(--orange);
+  }
+  html.dark .text-liquid-gradient {
+    color: var(--orange);
+  }
+
+  /* ---------- Inputs ---------- */
+  .glass-input {
+    border-radius: 14px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    color: var(--text);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .glass-input::placeholder {
+    color: var(--dim);
+  }
+  .glass-input:focus {
+    outline: none;
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(255, 90, 0, 0.16);
+  }
+
+  /* ---------- Top Navbar Fade ---------- */
+  .peelo-nav {
+    background: transparent;
+  }
+  .peelo-nav::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -12px;
+    height: 135%;
+    background: linear-gradient(180deg, var(--bg) 0%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .peelo-nav-open {
+    background: rgba(250, 244, 236, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  html.dark .peelo-nav-open {
+    background: rgba(10, 9, 8, 0.96);
+  }
+
+  /* ---------- Hero Glow & Pulsing Dot ---------- */
+  .peelo-hero-glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 980px;
+    background: radial-gradient(
+      55% 60% at 50% 16%,
+      rgba(255, 90, 0, 0.27) 0%,
+      rgba(255, 138, 61, 0.11) 45%,
+      rgba(10, 9, 8, 0) 80%
+    );
+    pointer-events: none;
+    animation: glowIn 1.2s 0.08s ease-out both;
+  }
+  html:not(.dark) .peelo-hero-glow {
+    background: radial-gradient(
+      55% 60% at 50% 14%,
+      rgba(255, 90, 0, 0.18) 0%,
+      rgba(255, 138, 61, 0.08) 45%,
+      transparent 78%
+    );
+  }
+
+  .peelo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--muted);
+    background: rgba(21, 18, 15, 0.35);
+    animation: fadeUp 0.7s 0.08s both;
+  }
+  html:not(.dark) .peelo-pill {
+    background: rgba(255, 250, 242, 0.8);
+  }
+  .peelo-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--orange);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .peelo-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--orange);
+    animation: ping 1.8s infinite;
+  }
+
+  /* ---------- Stickers ---------- */
+  .peelo-sticker {
+    position: absolute;
+    aspect-ratio: 1;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    filter: drop-shadow(0 14px 16px rgba(0, 0, 0, 0.48));
+    animation: stickerPop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  }
+  .peelo-sticker svg {
+    width: 100%;
+    height: 100%;
+    transform: scale(0.92);
+    transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .peelo-sticker:hover svg {
+    transform: scale(1) rotate(-4deg);
+  }
+  .peelo-sticker.bump svg {
+    animation: stickerBump 0.45s;
+  }
+
+  /* ---------- Logo Marquee Ticker ---------- */
+  .peelo-ticker {
+    overflow: hidden;
+    opacity: 0.34;
+    -webkit-mask: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+    mask: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+    padding: 44px 0 80px;
+  }
+  .peelo-track {
+    display: flex;
+    gap: 110px;
+    width: max-content;
+    align-items: center;
+    animation: peeloMarquee 42s linear infinite;
+  }
+  .peelo-ticker:hover .peelo-track {
+    animation-play-state: paused;
+  }
+
+  /* ---------- Gallery Works ---------- */
+  .peelo-work {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 26px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: border-color 0.3s ease;
+  }
+  .peelo-work:hover {
+    border-color: var(--line-hover);
+  }
+  .peelo-work-media {
+    position: relative;
+    aspect-ratio: 1.33;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .peelo-work-media img,
+  .peelo-work-media svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .peelo-work:hover .peelo-work-media img,
+  .peelo-work:hover .peelo-work-media svg {
+    transform: scale(1.05);
+  }
+  .peelo-work-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 36px;
+    background: var(--overlay);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    border-radius: 10px;
+  }
+  .peelo-work-overlay small {
+    color: var(--orange-2);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .peelo-work-overlay h6 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 24px;
+    line-height: 1.22;
+    color: #fff3e6;
+    max-width: 460px;
+    text-wrap: balance;
+    transform: translateY(10px);
+    transition: transform 0.35s ease;
+  }
+  .peelo-work:hover .peelo-work-overlay {
+    opacity: 1;
+  }
+  .peelo-work:hover .peelo-work-overlay h6 {
+    transform: none;
+  }
+
+  /* ---------- Sticky Stacked How It Works ---------- */
+  .peelo-svc {
+    position: sticky;
+    top: 100px;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    gap: 40px;
+    padding: 40px 0;
+    z-index: 1;
+  }
+
+  /* ---------- Meet The Studio / Team Card ---------- */
+  .peelo-about-card {
+    position: relative;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 30px;
+    padding: 88px 96px 86px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 50px;
+    overflow: hidden;
+  }
+  @media (max-width: 1199.98px) {
+    .peelo-about-card { padding: 72px 48px 80px; }
+  }
+  @media (max-width: 809.98px) {
+    .peelo-about-card { padding: 48px 24px 72px; }
+  }
+  .peelo-about-glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 540px;
+    background: radial-gradient(60% 55% at 50% 0, rgba(255, 90, 0, 0.25) 0%, rgba(255, 138, 61, 0.1) 42%, transparent 75%);
+    pointer-events: none;
+  }
+  .peelo-about-grid {
+    position: absolute;
+    inset: 60px 0 0;
+    opacity: 0.08;
+    pointer-events: none;
+    background-image: radial-gradient(var(--text) 1.2px, transparent 1.3px);
+    background-size: 22px 22px;
+    -webkit-mask: radial-gradient(70% 80% at 50% 30%, #000, transparent);
+    mask: radial-gradient(70% 80% at 50% 30%, #000, transparent);
+  }
+  .peelo-photo {
+    flex: 1;
+    aspect-ratio: 0.82;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    border-radius: 14px;
+    position: relative;
+    filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.35));
+  }
+  .peelo-photo .inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 14px;
+    overflow: hidden;
+    transform: scale(0.93) rotate(var(--r, 0deg));
+    transition: transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+    box-shadow: inset 0 0 0 1px rgba(255, 243, 230, 0.14);
+  }
+  .peelo-photo:hover .inner {
+    transform: scale(0.99) rotate(0deg);
+  }
+  .peelo-photo.bump .inner {
+    animation: photoBump 0.45s;
+  }
+
+  /* ---------- Pricing / Plans Cards ---------- */
+  .peelo-plan {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 32px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--card);
+    color: var(--text);
+    transition: border-color 0.25s ease, transform 0.25s ease;
+  }
+  .peelo-plan:hover {
+    border-color: var(--line-hover);
+    transform: translateY(-2px);
+  }
+  .peelo-plan-price {
+    font-family: var(--serif);
+    font-size: clamp(2.8rem, 4vw, 3.9rem);
+    line-height: 1;
+  }
+  .peelo-plan-li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .peelo-plan-li::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: var(--orange) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23140800' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  .peelo-plan-hot {
+    background: linear-gradient(180deg, #ff5a00 0%, #d84a00 100%);
+    border-color: #ff8a3d;
+    color: #140800;
+  }
+  .peelo-plan-hot:hover {
+    border-color: #ffb37a;
+  }
+  .peelo-plan-hot .peelo-plan-muted {
+    color: #3a1500;
+  }
+  .peelo-plan-hot .peelo-plan-li::before {
+    background-color: #140800;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23ff8a3d' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .peelo-plan-hot .p-btn {
+    background: #140800;
+    color: #fff3e6 !important;
+    border-color: #140800;
+  }
+  .peelo-plan-hot .p-btn:hover {
+    background: #231105;
+  }
+
+  /* ---------- Reviews Drag-and-Snap Carousel ---------- */
+  .peelo-slider-mask {
+    -webkit-mask: linear-gradient(90deg, #000 82%, transparent);
+    mask: linear-gradient(90deg, #000 82%, transparent);
+  }
+  @media (max-width: 1199.98px) {
+    .peelo-slider-mask {
+      -webkit-mask: none;
+      mask: none;
+    }
+  }
+  .peelo-slides {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    cursor: grab;
+  }
+  .peelo-slides::-webkit-scrollbar {
+    display: none;
+  }
+  .peelo-slides.drag {
+    cursor: grabbing;
+    scroll-snap-type: none;
+  }
+
+  /* ---------- Footer Bottom Glow ---------- */
+  .peelo-foot-glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 520px;
+    background: radial-gradient(55% 75% at 50% 100%, rgba(255, 90, 0, 0.19) 0%, rgba(255, 138, 61, 0.07) 45%, transparent 78%);
+    pointer-events: none;
+  }
+}
+
+/* ---------- Keyframes & Reveal Helpers ---------- */
+@keyframes glowIn {
+  from { opacity: 0; transform: translateY(-48px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes ping {
+  0%   { transform: scale(1); opacity: 0.72; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+@keyframes blurIn {
+  from { opacity: 0; filter: blur(10px); transform: translateY(14px); }
+  to   { opacity: 1; filter: none; transform: none; }
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes stickerPop {
+  from { opacity: 0; transform: translateY(15px) scale(0.4) rotate(3deg); }
+  to   { opacity: 1; transform: var(--rot, none); }
+}
+@keyframes stickerBump {
+  0%   { transform: scale(0.92); }
+  40%  { transform: scale(1.12) rotate(6deg); }
+  100% { transform: scale(0.92); }
+}
+@keyframes photoBump {
+  40% { transform: scale(1.06) rotate(calc(var(--r, 0deg) * -1)); }
+}
+@keyframes peeloMarquee {
+  to { transform: translateX(calc(-50% - 55px)); }
+}
+@keyframes dotBounce {
+  0%, 80%, 100% { transform: translate3d(0, 0, 0); opacity: 0.35; }
+  40%           { transform: translate3d(0, -3px, 0); opacity: 1; }
+}
+@keyframes beaconPulse {
+  0%   { transform: scale(1); opacity: 0.8; }
+  75%  { transform: scale(1.9); opacity: 0; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@keyframes splashSpin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes splashSpinRev {
+  0%   { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.peelo-ch {
+  display: inline-block;
+  animation: blurIn 0.65s both;
+}
+.peelo-word {
+  display: inline-block;
+  animation: blurIn 0.55s both;
+}
+.peelo-serif-sub {
+  animation: blurIn 0.85s 0.9s both;
+}
+.peelo-hero-btns {
+  animation: fadeUp 0.75s 1.15s both;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.anim-dot-1    { animation: dotBounce 1.4s infinite ease-in-out; }
+.anim-dot-2    { animation: dotBounce 1.4s 0.2s infinite ease-in-out; }
+.anim-dot-3    { animation: dotBounce 1.4s 0.4s infinite ease-in-out; }
+.anim-beacon   { animation: beaconPulse 2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.anim-spin-cw  { animation: splashSpin 2.4s linear infinite; }
+.anim-spin-ccw { animation: splashSpinRev 3.6s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .peelo-track { animation: none; }
+}

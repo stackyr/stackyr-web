@@ -1,0 +1,552 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import nodemailer from 'npm:nodemailer@6.9.16';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function escapeHtml(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function wrapEmailLayout({ siteName, heading, preheader, bodyHtml, ctaLabel, ctaUrl }) {
+  const safeName = escapeHtml(siteName || 'STACKYR Web');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(heading)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0a0908;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#fff3e6;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader || heading)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0a0908;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background-color:#15120f;border-radius:24px;border:1px solid #2b241e;overflow:hidden;border-collapse:separate;">
+          <tr>
+            <td style="padding:24px 24px;background-color:#1a1410;border-bottom:1px solid #2b241e;">
+              <div style="display:inline-block;padding:6px 14px;border-radius:9999px;background-color:#ff5a00;color:#140800;font-weight:700;font-size:12px;letter-spacing:0.3px;">
+                ${safeName}
+              </div>
+              <h1 style="margin:14px 0 0;font-size:22px;line-height:28px;font-weight:700;color:#fff3e6;">
+                ${escapeHtml(heading)}
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 24px;font-size:14.5px;line-height:23px;color:#cbb8a6;">
+              ${bodyHtml}
+              ${
+                ctaLabel && ctaUrl
+                  ? `<div style="margin-top:24px;">
+                      <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:12px 24px;border-radius:9999px;background-color:#ff5a00;color:#140800;text-decoration:none;font-weight:700;font-size:14px;">
+                        ${escapeHtml(ctaLabel)} &rarr;
+                      </a>
+                    </div>`
+                  : ''
+              }
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 24px;background-color:#110e0c;border-top:1px solid #2b241e;font-size:12px;color:#7d7064;">
+              Sent automatically by ${safeName}. Need help? Simply reply to this email.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function renderAnswersSummary(answers) {
+  if (!answers || typeof answers !== 'object') return '<p style="color:#a8998a;">No structured answers attached.</p>';
+  const entries = Object.entries(answers).filter(([, v]) => v !== null && v !== undefined && v !== '');
+  if (!entries.length) return '<p style="color:#a8998a;">No structured answers attached.</p>';
+
+  const rows = entries
+    .map(([key, val]) => {
+      const formattedVal = Array.isArray(val)
+        ? val.join(', ')
+        : typeof val === 'object'
+        ? JSON.stringify(val)
+        : String(val);
+      const label = key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return `<tr>
+        <td style="padding:9px 12px;border-bottom:1px solid #2b241e;font-weight:600;color:#fff3e6;width:38%;vertical-align:top;word-break:break-word;">${escapeHtml(label)}</td>
+        <td style="padding:9px 12px;border-bottom:1px solid #2b241e;color:#a8998a;word-break:break-word;">${escapeHtml(formattedVal)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0a0908;border:1px solid #2b241e;border-radius:14px;overflow:hidden;border-collapse:collapse;margin-top:12px;font-size:13px;">${rows}</table>`;
+}
+
+function createTransporter({ host, port, user, pass }) {
+  const numericPort = Number(port) || 465;
+  return nodemailer.createTransport({
+    host: host || 'smtp.gmail.com',
+    port: numericPort,
+    secure: numericPort === 465,
+    auth: {
+      user,
+      pass: String(pass).replace(/\s+/g, ''),
+    },
+  });
+}
+
+async function sendViaSmtp({ transporter, from, to, subject, html, replyTo, attachments }) {
+  const mailOptions = {
+    from,
+    to: Array.isArray(to) ? to.join(', ') : to,
+    subject,
+    html,
+  };
+  if (replyTo) mailOptions.replyTo = replyTo;
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    mailOptions.attachments = attachments.map((att) => ({
+      filename: att.filename,
+      content: att.content,
+      encoding: 'base64',
+      contentType: att.contentType || 'application/pdf',
+    }));
+  }
+
+  return await transporter.sendMail(mailOptions);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const body = await req.json();
+    const { type, data = {}, siteUrl = '' } = body || {};
+
+    const gmailUser = Deno.env.get('GMAIL_USER') || Deno.env.get('SMTP_USER');
+    const gmailPass = Deno.env.get('GMAIL_APP_PASSWORD') || Deno.env.get('SMTP_PASS');
+    const smtpHost = Deno.env.get('SMTP_HOST') || 'smtp.gmail.com';
+    const smtpPort = Deno.env.get('SMTP_PORT') || '465';
+
+    // Load live site settings via service role when available
+    let settings = {
+      site_name: 'STACKYR Web',
+      contact_email: gmailUser || 'hello@stackyrweb.com',
+      admin_notification_email: gmailUser || 'admin@stackyrweb.com',
+    };
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (supabaseUrl && serviceRoleKey) {
+      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
+      const { data: settingsRow } = await supabaseAdmin
+        .from('site_settings')
+        .select('site_name, contact_email, admin_notification_email')
+        .eq('id', 1)
+        .maybeSingle();
+      if (settingsRow) {
+        settings = { ...settings, ...settingsRow };
+      }
+    }
+
+    if (type === 'ping') {
+      return new Response(
+        JSON.stringify({ ok: true, smtpConfigured: Boolean(gmailUser && gmailPass) }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!gmailUser || !gmailPass) {
+      console.warn(`[send-email] GMAIL_USER / GMAIL_APP_PASSWORD secrets are not configured. Skipping event "${type}".`);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          skipped: true,
+          message: 'GMAIL_USER & GMAIL_APP_PASSWORD secrets not configured yet.',
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const fromName = Deno.env.get('FROM_NAME') || settings.site_name || 'STACKYR Web';
+    const fromHeader = `"${fromName.replace(/"/g, '')}" <${gmailUser}>`;
+    const transporter = createTransporter({
+      host: smtpHost,
+      port: smtpPort,
+      user: gmailUser,
+      pass: gmailPass,
+    });
+
+    const baseUrl = siteUrl ? siteUrl.replace(/\/$/, '') : '';
+    const results = [];
+
+    if (type === 'order_created') {
+      const orderCode = data.order_code || 'STK-NEW';
+      const serviceTitle = data.service_title || data.service_slug || 'Custom Digital Product';
+      const trackUrl = baseUrl
+        ? `${baseUrl}/track?code=${encodeURIComponent(orderCode)}&email=${encodeURIComponent(data.client_email || '')}`
+        : '';
+      const adminOrdersUrl = baseUrl ? `${baseUrl}/admin/orders` : '';
+
+      // 1. Client order confirmation
+      if (data.client_email) {
+        const clientHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: 'Your Project Brief Is Locked In!',
+          preheader: `Order ${orderCode} received by ${settings.site_name}`,
+          ctaLabel: trackUrl ? 'Track Order Live' : '',
+          ctaUrl: trackUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(data.client_name || 'there')}</strong>,</p>
+            <p style="margin:0 0 16px;">Thank you for submitting your requirements to <strong style="color:#fff3e6;">${escapeHtml(settings.site_name)}</strong>. A senior product architect is reviewing your scope now.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#0a0908;border-radius:16px;border:1px solid #3a2d22;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;">
+                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#a8998a;font-weight:600;">Order ID</div>
+                  <div style="font-family:'Courier New',Consolas,monospace;font-size:20px;font-weight:700;color:#ff8a3d;margin-top:4px;">${escapeHtml(orderCode)}</div>
+                  <div style="margin-top:10px;font-size:13px;line-height:20px;color:#cbb8a6;">
+                    <strong style="color:#fff3e6;">Service:</strong> ${escapeHtml(serviceTitle)}<br/>
+                    <strong style="color:#fff3e6;">Estimated Budget:</strong> ${escapeHtml(data.budget || 'To be confirmed')}<br/>
+                    <strong style="color:#fff3e6;">Target Timeline:</strong> ${escapeHtml(data.timeline || 'Flexible')}
+                  </div>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;">Track live build milestones, confirmed quotes, and architect updates anytime using your Order ID and email address.</p>
+          `,
+        });
+
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: data.client_email,
+            subject: `[${orderCode}] Project Brief Received — ${settings.site_name}`,
+            html: clientHtml,
+            replyTo: settings.contact_email || gmailUser,
+          })
+        );
+      }
+
+      // 2. Admin new order alert
+      const adminEmail = settings.admin_notification_email || settings.contact_email || gmailUser;
+      if (adminEmail) {
+        const adminHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: `New Order Lead: ${orderCode}`,
+          preheader: `New ${serviceTitle} inquiry from ${data.client_name}`,
+          ctaLabel: adminOrdersUrl ? 'Open Admin Orders' : '',
+          ctaUrl: adminOrdersUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;">A new client order has arrived via the AI Order Studio.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;background-color:#0a0908;border-radius:16px;border:1px solid #2b241e;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;font-size:13.5px;line-height:21px;color:#cbb8a6;">
+                  <strong style="color:#fff3e6;">Client:</strong> ${escapeHtml(data.client_name)}<br/>
+                  <strong style="color:#fff3e6;">Email:</strong> ${escapeHtml(data.client_email)}<br/>
+                  <strong style="color:#fff3e6;">Phone / WhatsApp:</strong> ${escapeHtml(data.client_phone || 'Not provided')}<br/>
+                  <strong style="color:#fff3e6;">Service:</strong> ${escapeHtml(serviceTitle)}<br/>
+                  <strong style="color:#fff3e6;">Budget:</strong> ${escapeHtml(data.budget || 'N/A')} &bull; <strong style="color:#fff3e6;">Timeline:</strong> ${escapeHtml(data.timeline || 'N/A')}
+                </td>
+              </tr>
+            </table>
+            <p style="font-weight:600;color:#fff3e6;margin:16px 0 4px;">Conversational Q&amp;A Summary</p>
+            ${renderAnswersSummary(data.answers)}
+          `,
+        });
+
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: adminEmail,
+            subject: `New Order ${orderCode} (${serviceTitle}) — ${data.client_name}`,
+            html: adminHtml,
+            replyTo: data.client_email,
+          })
+        );
+      }
+    } else if (type === 'order_updated') {
+      const orderCode = data.order_code || '';
+      const trackUrl = baseUrl
+        ? `${baseUrl}/track?code=${encodeURIComponent(orderCode)}&email=${encodeURIComponent(data.client_email || '')}`
+        : '';
+
+      if (data.client_email) {
+        const emailAttachments = [];
+        if (data.quotation_pdf_base64 && data.quotation_pdf_filename) {
+          emailAttachments.push({
+            filename: String(data.quotation_pdf_filename),
+            content: String(data.quotation_pdf_base64),
+            contentType: 'application/pdf',
+          });
+        }
+        const hasPdf = emailAttachments.length > 0;
+
+        const html = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: hasPdf ? `Quotation & Status Update — ${orderCode}` : `Update on Order ${orderCode}`,
+          preheader: hasPdf
+            ? `Status: ${data.status} — Official quotation PDF attached`
+            : `Status: ${data.status}`,
+          ctaLabel: trackUrl ? (hasPdf ? 'Review & Sign Quotation' : 'View Live Order Tracker') : '',
+          ctaUrl: trackUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(data.client_name || 'there')}</strong>,</p>
+            <p style="margin:0 0 16px;">Your project status on <strong style="color:#fff3e6;">${escapeHtml(settings.site_name)}</strong> has just been updated.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#0a0908;border-radius:16px;border:1px solid #3a2d22;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;">
+                  <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#a8998a;font-weight:600;">Current Status</div>
+                  <div style="font-size:20px;font-weight:700;color:#ff8a3d;margin-top:4px;">${escapeHtml(data.status)}</div>
+                  ${
+                    data.quote_amount !== null && data.quote_amount !== undefined && data.quote_amount !== ''
+                      ? `<div style="margin-top:10px;font-size:14px;color:#fff3e6;"><strong>Confirmed Quote:</strong> ${escapeHtml(data.quote_currency ? `${data.quote_currency} ` : '$')}${Number(data.quote_amount).toLocaleString()}</div>`
+                      : ''
+                  }
+                </td>
+              </tr>
+            </table>
+            ${
+              hasPdf
+                ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;background-color:#1a1410;border-radius:14px;border:1px solid #ff5a00;border-collapse:separate;">
+                    <tr>
+                      <td style="padding:14px 18px;font-size:13.5px;color:#fff3e6;">
+                        <strong style="color:#ff8a3d;">&#128206; Official Quotation PDF Attached:</strong><br/>
+                        <span style="color:#cbb8a6;font-size:12.5px;">${escapeHtml(data.quotation_pdf_filename)}</span>
+                        <div style="margin-top:6px;font-size:12px;color:#a8998a;">Please review and digitally sign within 7 days to confirm &amp; approve your order.</div>
+                        ${
+                          data.quotation_pdf_url
+                            ? `<div style="margin-top:8px;"><a href="${escapeHtml(data.quotation_pdf_url)}" style="color:#ff8a3d;font-weight:600;text-decoration:underline;font-size:13px;">Direct Download Link &rarr;</a></div>`
+                            : ''
+                        }
+                      </td>
+                    </tr>
+                  </table>`
+                : ''
+            }
+            ${
+              data.admin_message
+                ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;background-color:#0a0908;border-radius:16px;border:1px solid #2b241e;border-collapse:separate;">
+                    <tr>
+                      <td style="padding:16px 18px;">
+                        <div style="font-size:11px;font-weight:600;color:#a8998a;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">Message from Your Architect</div>
+                        <div style="color:#fff3e6;font-size:14px;line-height:22px;">${escapeHtml(data.admin_message)}</div>
+                      </td>
+                    </tr>
+                  </table>`
+                : ''
+            }
+          `,
+        });
+
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: data.client_email,
+            subject: hasPdf
+              ? `[${orderCode}] Official Quotation & Status: ${data.status} — ${settings.site_name}`
+              : `[${orderCode}] Status Update: ${data.status} — ${settings.site_name}`,
+            html,
+            replyTo: settings.contact_email || gmailUser,
+            attachments: emailAttachments,
+          })
+        );
+      }
+    } else if (type === 'contact_submitted') {
+      const adminMessagesUrl = baseUrl ? `${baseUrl}/admin/messages` : '';
+
+      // 1. Confirmation to sender
+      if (data.email) {
+        const clientHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: 'We Received Your Message',
+          preheader: `Thanks for reaching out to ${settings.site_name}`,
+          ctaLabel: baseUrl ? 'Explore Services' : '',
+          ctaUrl: baseUrl ? `${baseUrl}/services` : '',
+          bodyHtml: `
+            <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(data.name || 'there')}</strong>,</p>
+            <p style="margin:0 0 16px;">Thanks for contacting <strong style="color:#fff3e6;">${escapeHtml(settings.site_name)}</strong>. Our team has received your message and will reply shortly.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;background-color:#0a0908;border-radius:16px;border:1px solid #2b241e;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;font-size:14px;line-height:22px;color:#a8998a;">
+                  &ldquo;${escapeHtml(data.message)}&rdquo;
+                </td>
+              </tr>
+            </table>
+          `,
+        });
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: data.email,
+            subject: `We received your message — ${settings.site_name}`,
+            html: clientHtml,
+            replyTo: settings.contact_email || gmailUser,
+          })
+        );
+      }
+
+      // 2. Alert to admin
+      const adminEmail = settings.admin_notification_email || settings.contact_email || gmailUser;
+      if (adminEmail) {
+        const adminHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: 'New Contact Inquiry',
+          preheader: `Message from ${data.name}`,
+          ctaLabel: adminMessagesUrl ? 'Open Admin Inbox' : '',
+          ctaUrl: adminMessagesUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;">
+              <strong style="color:#fff3e6;">Name:</strong> ${escapeHtml(data.name)}<br/>
+              <strong style="color:#fff3e6;">Email:</strong> ${escapeHtml(data.email)}<br/>
+              <strong style="color:#fff3e6;">Phone:</strong> ${escapeHtml(data.phone || 'Not provided')}
+            </p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;background-color:#0a0908;border-radius:16px;border:1px solid #3a2d22;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;font-size:14px;line-height:22px;color:#fff3e6;">
+                  ${escapeHtml(data.message)}
+                </td>
+              </tr>
+            </table>
+          `,
+        });
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: adminEmail,
+            subject: `New Contact Message from ${data.name} — ${settings.site_name}`,
+            html: adminHtml,
+            replyTo: data.email,
+          })
+        );
+      }
+    } else if (type === 'quotation_approved') {
+      const orderCode = data.order_code || '';
+      const quoteNum = data.quote_number || `QTN-${orderCode}`;
+      const trackUrl = baseUrl
+        ? `${baseUrl}/track?code=${encodeURIComponent(orderCode)}&email=${encodeURIComponent(data.client_email || '')}`
+        : '';
+      const adminOrdersUrl = baseUrl ? `${baseUrl}/admin/orders` : '';
+      const emailAttachments = [];
+      if (data.quotation_pdf_base64 && data.quotation_pdf_filename) {
+        emailAttachments.push({
+          filename: String(data.quotation_pdf_filename),
+          content: String(data.quotation_pdf_base64),
+          contentType: 'application/pdf',
+        });
+      }
+
+      // 1. Confirmation to Client with dual-signed PDF attached
+      if (data.client_email) {
+        const clientHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: `Quotation Approved — ${orderCode}`,
+          preheader: `Thank you! Your signed quotation ${quoteNum} is confirmed.`,
+          ctaLabel: trackUrl ? 'Track Your Approved Order' : '',
+          ctaUrl: trackUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(data.client_name || 'there')}</strong>,</p>
+            <p style="margin:0 0 16px;">Your digital signature has been recorded and order <strong style="color:#ff8a3d;">${escapeHtml(orderCode)}</strong> is now officially <strong>Approved</strong>.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;background-color:#0a0908;border-radius:16px;border:1px solid #10b981;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;font-size:13.5px;line-height:22px;color:#cbb8a6;">
+                  <strong style="color:#34d399;">&#10004; Status: Approved &amp; Confirmed</strong><br/>
+                  <strong style="color:#fff3e6;">Quotation:</strong> ${escapeHtml(quoteNum)}<br/>
+                  <strong style="color:#fff3e6;">Grand Total:</strong> ${escapeHtml(data.grand_total || '')}<br/>
+                  <strong style="color:#fff3e6;">Signed At:</strong> ${escapeHtml(data.signed_at ? new Date(data.signed_at).toLocaleString() : '')}
+                  ${
+                    data.quotation_pdf_url
+                      ? `<div style="margin-top:8px;"><a href="${escapeHtml(data.quotation_pdf_url)}" style="color:#ff8a3d;font-weight:600;text-decoration:underline;">Download Signed PDF &rarr;</a></div>`
+                      : ''
+                  }
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;">A countersigned copy of your quotation PDF is attached to this email for your records.</p>
+          `,
+        });
+
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: data.client_email,
+            subject: `[${orderCode}] Approved & Signed Copy — ${quoteNum}`,
+            html: clientHtml,
+            replyTo: settings.contact_email || gmailUser,
+            attachments: emailAttachments,
+          })
+        );
+      }
+
+      // 2. Alert to Admin with dual-signed PDF attached
+      const adminEmail = settings.admin_notification_email || settings.contact_email || gmailUser;
+      if (adminEmail) {
+        const adminHtml = wrapEmailLayout({
+          siteName: settings.site_name,
+          heading: `Client Approved Quote: ${orderCode}`,
+          preheader: `${data.client_name} signed ${quoteNum} (${data.grand_total || ''})`,
+          ctaLabel: adminOrdersUrl ? 'Open Admin Orders' : '',
+          ctaUrl: adminOrdersUrl,
+          bodyHtml: `
+            <p style="margin:0 0 12px;"><strong style="color:#34d399;">Good news!</strong> Client <strong style="color:#fff3e6;">${escapeHtml(data.client_name)}</strong> has digitally signed and approved quotation <strong style="color:#ff8a3d;">${escapeHtml(quoteNum)}</strong>.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0;background-color:#0a0908;border-radius:16px;border:1px solid #2b241e;border-collapse:separate;">
+              <tr>
+                <td style="padding:16px 18px;font-size:13.5px;line-height:21px;color:#cbb8a6;">
+                  <strong style="color:#fff3e6;">Order ID:</strong> ${escapeHtml(orderCode)}<br/>
+                  <strong style="color:#fff3e6;">Signer:</strong> ${escapeHtml(data.client_name)} (${escapeHtml(data.client_email)})<br/>
+                  <strong style="color:#fff3e6;">Approved Total:</strong> ${escapeHtml(data.grand_total || '')}<br/>
+                  <strong style="color:#fff3e6;">Status:</strong> Automatically updated to <strong style="color:#34d399;">Approved</strong>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;">The dual-signed PDF (with both Authorized &amp; Client signatures + Stamp) is attached.</p>
+          `,
+        });
+
+        results.push(
+          await sendViaSmtp({
+            transporter,
+            from: fromHeader,
+            to: adminEmail,
+            subject: `APPROVED: ${orderCode} — ${quoteNum} signed by ${data.client_name}`,
+            html: adminHtml,
+            replyTo: data.client_email,
+            attachments: emailAttachments,
+          })
+        );
+      }
+    } else {
+      return new Response(
+        JSON.stringify({ ok: false, error: `Unknown email event type: ${type}` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({ ok: true, sent: results.length }),
+      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  } catch (err) {
+    console.error('[send-email] SMTP Error:', err);
+    return new Response(
+      JSON.stringify({ ok: false, error: err?.message || 'Internal error sending email via SMTP' }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+});

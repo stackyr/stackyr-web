@@ -1,0 +1,485 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+
+export const CURRENCIES = {
+  USD: { symbol: '$', label: 'USD ($)' },
+  INR: { symbol: 'INR ', label: 'INR (₹)' },
+  EUR: { symbol: 'EUR ', label: 'EUR (€)' },
+  GBP: { symbol: 'GBP ', label: 'GBP (£)' },
+};
+
+export function formatMoney(amount, currency = 'USD') {
+  const num = Number(amount) || 0;
+  const sym = CURRENCIES[currency]?.symbol || '$';
+  return `${sym}${num.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function computeQuotationTotals(quotation) {
+  const items = Array.isArray(quotation?.items) ? quotation.items : [];
+  const subtotal = items.reduce(
+    (sum, item) => sum + (Number(item.qty) || 0) * (Number(item.rate) || 0),
+    0
+  );
+
+  const discountVal = Number(quotation?.discount_value) || 0;
+  const discountAmount =
+    quotation?.discount_type === 'percent'
+      ? (subtotal * Math.min(100, Math.max(0, discountVal))) / 100
+      : Math.min(subtotal, Math.max(0, discountVal));
+
+  const taxable = Math.max(0, subtotal - discountAmount);
+  const taxRate = Math.max(0, Number(quotation?.tax_rate) || 0);
+  const taxAmount = (taxable * taxRate) / 100;
+  const total = taxable + taxAmount;
+
+  return { subtotal, discountAmount, taxAmount, total };
+}
+
+export function buildDefaultQuotation(order, existing = null, settings = null) {
+  if (existing && Array.isArray(existing.items) && existing.items.length > 0) {
+    return {
+      ...existing,
+      authorized_name: existing.authorized_name || settings?.default_signatory_name || '',
+      authorized_role: existing.authorized_role || settings?.default_signatory_role || 'Authorized Signatory',
+      authorized_signature: existing.authorized_signature || settings?.default_signature_url || '',
+      company_stamp: existing.company_stamp || settings?.default_stamp_url || '',
+    };
+  }
+
+  const today = new Date();
+  const validDate = new Date(today);
+  validDate.setDate(today.getDate() + 14);
+
+  const serviceTitle = (order?.service_slug || 'Custom Digital Product')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const parsedBudget = (() => {
+    if (order?.quote_amount !== null && order?.quote_amount !== undefined) {
+      return Number(order.quote_amount) || 0;
+    }
+    const digits = String(order?.budget || '').replace(/[^\d.]/g, '');
+    return Number(digits) || 1800;
+  })();
+
+  return {
+    quote_number: `QTN-${order?.order_code || 'DRAFT'}`,
+    issue_date: today.toISOString().slice(0, 10),
+    valid_until: validDate.toISOString().slice(0, 10),
+    currency: 'USD',
+    project_title: serviceTitle,
+    items: [
+      {
+        description: `${serviceTitle} — Architecture, UI/UX & Engineering`,
+        details: 'Responsive frontend, backend integration, QA testing & deployment',
+        qty: 1,
+        rate: parsedBudget,
+      },
+    ],
+    discount_type: 'flat',
+    discount_value: 0,
+    tax_rate: 0,
+    payment_terms:
+      '50% advance to initiate architecture & design sprint. 50% upon final staging approval and full source-code handover.',
+    notes:
+      'Quote includes 30 days of post-launch technical support. Any out-of-scope features requested later will be estimated separately.',
+    authorized_name: settings?.default_signatory_name || '',
+    authorized_role: settings?.default_signatory_role || 'Authorized Signatory',
+    authorized_signature: settings?.default_signature_url || '',
+    company_stamp: settings?.default_stamp_url || '',
+    authorized_signed_at: '',
+    client_signature: '',
+    client_signer_name: '',
+    client_signed_at: '',
+  };
+}
+
+/**
+ * Converts a remote http(s) image URL to a PNG data URL so jsPDF always embeds it reliably.
+ * Passes existing data: URLs straight through.
+ */
+async function resolveImageDataUrl(src) {
+  if (!src) return '';
+  if (String(src).startsWith('data:')) return src;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 300;
+        canvas.height = img.naturalHeight || 120;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = src;
+  });
+}
+
+/**
+ * Async wrapper that auto-applies default signature & company stamp from site_settings
+ * and safely converts remote Supabase Storage URLs into embeddable PNG data URLs.
+ */
+export async function generateQuotationPdfAsync({ order, quotation, settings }) {
+  const sigSrc = quotation?.authorized_signature || settings?.default_signature_url || '';
+  const stampSrc = quotation?.company_stamp || settings?.default_stamp_url || '';
+
+  const [resolvedSig, resolvedStamp, resolvedClientSig] = await Promise.all([
+    resolveImageDataUrl(sigSrc),
+    resolveImageDataUrl(stampSrc),
+    resolveImageDataUrl(quotation?.client_signature || ''),
+  ]);
+
+  const enriched = {
+    ...quotation,
+    authorized_name: quotation?.authorized_name || settings?.default_signatory_name || '',
+    authorized_role: quotation?.authorized_role || settings?.default_signatory_role || 'Authorized Signatory',
+    authorized_signature: resolvedSig,
+    company_stamp: resolvedStamp,
+    client_signature: resolvedClientSig,
+  };
+
+  return generateQuotationPdf({ order, quotation: enriched, settings });
+}
+
+/**
+ * Generates a crisp, print-ready vector PDF quotation using jsPDF + AutoTable.
+ * Returns { doc, blob, base64, filename, totals }.
+ */
+export function generateQuotationPdf({ order, quotation, settings }) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 42;
+  const totals = computeQuotationTotals(quotation);
+  const currency = quotation.currency || 'USD';
+  const siteName = settings?.site_name || 'STACKYR Web';
+
+  // ---- TOP HEADER BAR (Espresso #0a0908 + Vermilion #ff5a00 Accent Strip) ----
+  doc.setFillColor(10, 9, 8);
+  doc.rect(0, 0, pageW, 118, 'F');
+  doc.setFillColor(255, 90, 0);
+  doc.rect(0, 118, pageW, 4, 'F');
+
+  // Brand name & tagline
+  doc.setTextColor(255, 243, 230);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  doc.text(siteName.toUpperCase(), margin, 48);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(255, 138, 61);
+  doc.text(settings?.tagline || 'Web Agency & Engineering Studio', margin, 65);
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(184, 169, 154);
+  const brandMeta = [
+    settings?.contact_email,
+    settings?.phone,
+    settings?.address,
+  ]
+    .filter(Boolean)
+    .join('  |  ');
+  if (brandMeta) doc.text(brandMeta, margin, 90);
+
+  // Right-side "QUOTATION" label & Quote #
+  doc.setTextColor(255, 243, 230);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(24);
+  doc.text('QUOTATION', pageW - margin, 50, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(255, 179, 122);
+  doc.text(`Ref: ${quotation.quote_number || `QTN-${order?.order_code || ''}`}`, pageW - margin, 68, { align: 'right' });
+  doc.setTextColor(184, 169, 154);
+  doc.text(`Order ID: ${order?.order_code || '—'}`, pageW - margin, 84, { align: 'right' });
+
+  // ---- CLIENT & META CARDS ----
+  const cardY = 144;
+  const cardH = 82;
+  const halfW = (pageW - margin * 2 - 14) / 2;
+
+  // Prepared For card
+  doc.setFillColor(250, 246, 240);
+  doc.setDrawColor(226, 210, 190);
+  doc.roundedRect(margin, cardY, halfW, cardH, 8, 8, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(255, 90, 0);
+  doc.text('PREPARED FOR', margin + 14, cardY + 18);
+
+  doc.setFontSize(12);
+  doc.setTextColor(20, 8, 0);
+  doc.text(order?.client_name || 'Valued Client', margin + 14, cardY + 36);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(90, 76, 62);
+  if (order?.client_email) doc.text(order.client_email, margin + 14, cardY + 52);
+  if (order?.client_phone) doc.text(order.client_phone, margin + 14, cardY + 66);
+
+  // Proposal Metadata card
+  const rightX = margin + halfW + 14;
+  doc.setFillColor(250, 246, 240);
+  doc.roundedRect(rightX, cardY, halfW, cardH, 8, 8, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(255, 90, 0);
+  doc.text('PROPOSAL DETAILS', rightX + 14, cardY + 18);
+
+  doc.setFontSize(9);
+  doc.setTextColor(20, 8, 0);
+  const metaRows = [
+    ['Project:', quotation.project_title || 'Custom Build'],
+    ['Issue Date:', quotation.issue_date || new Date().toISOString().slice(0, 10)],
+    ['Valid Until:', quotation.valid_until || '—'],
+    ['Timeline:', order?.timeline || 'To be confirmed'],
+  ];
+  metaRows.forEach(([k, v], i) => {
+    const ry = cardY + 34 + i * 13;
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(110, 92, 76);
+    doc.text(k, rightX + 14, ry);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(20, 8, 0);
+    doc.text(String(v).slice(0, 34), rightX + 76, ry);
+  });
+
+  // ---- LINE ITEMS TABLE ----
+  const tableRows = (quotation.items || []).map((item, idx) => {
+    const desc = item.details ? `${item.description || ''}\n${item.details}` : item.description || '';
+    const lineTotal = (Number(item.qty) || 0) * (Number(item.rate) || 0);
+    return [
+      String(idx + 1).padStart(2, '0'),
+      desc,
+      String(item.qty || 1),
+      formatMoney(item.rate, currency),
+      formatMoney(lineTotal, currency),
+    ];
+  });
+
+  autoTable(doc, {
+    startY: cardY + cardH + 22,
+    margin: { left: margin, right: margin },
+    head: [['#', 'Deliverable / Scope', 'Qty', 'Unit Price', 'Amount']],
+    body: tableRows,
+    theme: 'grid',
+    headStyles: {
+      fillColor: [21, 18, 15],
+      textColor: [255, 243, 230],
+      fontStyle: 'bold',
+      fontSize: 9,
+      halign: 'left',
+      cellPadding: 9,
+    },
+    columnStyles: {
+      0: { cellWidth: 32, halign: 'center', textColor: [255, 90, 0], fontStyle: 'bold' },
+      1: { cellWidth: 'auto', textColor: [24, 13, 5] },
+      2: { cellWidth: 44, halign: 'center' },
+      3: { cellWidth: 88, halign: 'right' },
+      4: { cellWidth: 94, halign: 'right', fontStyle: 'bold', textColor: [20, 8, 0] },
+    },
+    styles: {
+      fontSize: 9,
+      cellPadding: 9,
+      lineColor: [228, 214, 198],
+      lineWidth: 0.6,
+      valign: 'top',
+    },
+    alternateRowStyles: {
+      fillColor: [252, 249, 244],
+    },
+  });
+
+  // ---- TOTALS SUMMARY BOX ----
+  let afterTableY = (doc.lastAutoTable?.finalY || 400) + 18;
+  if (afterTableY > pageH - 220) {
+    doc.addPage();
+    afterTableY = 48;
+  }
+
+  const sumW = 225;
+  const sumX = pageW - margin - sumW;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(90, 76, 62);
+  doc.text('Subtotal', sumX, afterTableY + 12);
+  doc.setTextColor(20, 8, 0);
+  doc.text(formatMoney(totals.subtotal, currency), pageW - margin, afterTableY + 12, { align: 'right' });
+
+  let cursorY = afterTableY + 30;
+  if (totals.discountAmount > 0) {
+    doc.setTextColor(90, 76, 62);
+    const dLabel =
+      quotation.discount_type === 'percent'
+        ? `Discount (${quotation.discount_value}%)`
+        : 'Discount';
+    doc.text(dLabel, sumX, cursorY);
+    doc.setTextColor(16, 145, 96);
+    doc.text(`- ${formatMoney(totals.discountAmount, currency)}`, pageW - margin, cursorY, { align: 'right' });
+    cursorY += 18;
+  }
+
+  if (totals.taxAmount > 0) {
+    doc.setTextColor(90, 76, 62);
+    doc.text(`Tax / GST (${quotation.tax_rate}%)`, sumX, cursorY);
+    doc.setTextColor(20, 8, 0);
+    doc.text(formatMoney(totals.taxAmount, currency), pageW - margin, cursorY, { align: 'right' });
+    cursorY += 18;
+  }
+
+  // Grand Total Pill Bar
+  doc.setFillColor(255, 90, 0);
+  doc.roundedRect(sumX - 10, cursorY - 6, sumW + 10, 32, 6, 6, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(20, 8, 0);
+  doc.text('GRAND TOTAL', sumX + 2, cursorY + 14);
+  doc.setFontSize(12);
+  doc.text(formatMoney(totals.total, currency), pageW - margin - 6, cursorY + 14, { align: 'right' });
+
+  // ---- TERMS & NOTES (Left column alongside summary) ----
+  const leftW = pageW - margin * 2 - sumW - 28;
+  let termsY = afterTableY + 10;
+  if (quotation.payment_terms) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 90, 0);
+    doc.text('PAYMENT TERMS', margin, termsY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 62, 50);
+    const lines = doc.splitTextToSize(quotation.payment_terms, leftW);
+    doc.text(lines, margin, termsY + 13);
+    termsY += 18 + lines.length * 11;
+  }
+
+  if (quotation.notes) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 90, 0);
+    doc.text('NOTES', margin, termsY);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 62, 50);
+    const lines = doc.splitTextToSize(quotation.notes, leftW);
+    doc.text(lines, margin, termsY + 13);
+  }
+
+  // ---- DUAL SIGNATURES (Authorized Signatory + Client Acceptance) & FOOTER ----
+  const footY = pageH - 108;
+  const sigW = 190;
+  const leftSigX = margin;
+  const rightSigX = pageW - margin - sigW;
+
+  // Approved stamp badge if client signed
+  if (quotation.client_signature && quotation.client_signed_at) {
+    doc.setFillColor(16, 185, 129);
+    doc.roundedRect(pageW - margin - 134, 10, 134, 20, 4, 4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text('SIGNED & APPROVED', pageW - margin - 67, 23, { align: 'center' });
+  }
+
+  // Left: Authorized Signatory + Optional Company Stamp / Seal
+  const resolvedStamp = quotation.company_stamp || settings?.default_stamp_url || '';
+  if (resolvedStamp && String(resolvedStamp).startsWith('data:')) {
+    try {
+      doc.addImage(resolvedStamp, 'PNG', leftSigX + 122, footY - 62, 68, 68, undefined, 'FAST');
+    } catch {
+      // Ignore invalid stamp image gracefully
+    }
+  }
+  const resolvedAuthSig = quotation.authorized_signature || settings?.default_signature_url || '';
+  if (resolvedAuthSig && String(resolvedAuthSig).startsWith('data:')) {
+    try {
+      doc.addImage(resolvedAuthSig, 'PNG', leftSigX + 4, footY - 40, 140, 36, undefined, 'FAST');
+    } catch {
+      // Ignore invalid signature image gracefully
+    }
+  }
+  doc.setDrawColor(218, 202, 184);
+  doc.line(leftSigX, footY, leftSigX + sigW, footY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(20, 8, 0);
+  doc.text(
+    quotation.authorized_name
+      ? `${quotation.authorized_name} (${quotation.authorized_role || 'Authorized'})`
+      : `Authorized Signatory · ${siteName}`,
+    leftSigX,
+    footY + 13
+  );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(125, 112, 100);
+  doc.text(
+    quotation.authorized_signed_at
+      ? `Signed: ${new Date(quotation.authorized_signed_at).toLocaleString()}`
+      : 'Issued electronically by agency',
+    leftSigX,
+    footY + 24
+  );
+
+  // Right: Client Acceptance Signature
+  if (quotation.client_signature) {
+    try {
+      doc.addImage(quotation.client_signature, 'PNG', rightSigX + 8, footY - 40, 148, 38, undefined, 'FAST');
+    } catch {
+      // Ignore invalid image data gracefully
+    }
+  }
+  doc.setDrawColor(quotation.client_signature ? 16 : 218, quotation.client_signature ? 185 : 202, quotation.client_signature ? 129 : 184);
+  doc.line(rightSigX, footY, rightSigX + sigW, footY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(20, 8, 0);
+  doc.text(
+    quotation.client_signer_name
+      ? `Accepted by: ${quotation.client_signer_name}`
+      : `Client Acceptance · ${order?.client_name || ''}`,
+    rightSigX,
+    footY + 13
+  );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(quotation.client_signed_at ? 16 : 125, quotation.client_signed_at ? 145 : 112, quotation.client_signed_at ? 96 : 100);
+  doc.text(
+    quotation.client_signed_at
+      ? `Electronically signed: ${new Date(quotation.client_signed_at).toLocaleString()}`
+      : 'Awaiting client digital signature',
+    rightSigX,
+    footY + 24
+  );
+
+  doc.setTextColor(125, 112, 100);
+  doc.setFontSize(7.5);
+  doc.text(
+    `Thank you for choosing ${siteName}  •  Quote ${quotation.quote_number || ''}`,
+    pageW / 2,
+    pageH - 22,
+    { align: 'center' }
+  );
+
+  const safeCode = String(quotation.quote_number || order?.order_code || 'quotation').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `${safeCode}.pdf`;
+  const blob = doc.output('blob');
+  const dataUri = doc.output('datauristring');
+  const base64 = dataUri.split(',')[1] || '';
+
+  return { doc, blob, base64, filename, totals };
+}
