@@ -339,7 +339,7 @@ export function Navbar() {
                     onClick={() => setMobileOpen(false)}
                     className="p-btn w-full"
                   >
-                    <span>Sign In / Client Portal</span>
+                    <span>Sign In / Register</span>
                   </Link>
                 )}
               </div>

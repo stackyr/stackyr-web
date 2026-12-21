@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, ArrowRight, ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
+import { Mail, User, ArrowRight, ArrowLeft, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
@@ -19,6 +19,8 @@ export function LoginPage() {
   const location = useLocation();
   const redirectPath = location.state?.from || '/my-orders';
 
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [step, setStep] = useState('email'); // 'email' | 'otp'
   const [otpDigits, setOtpDigits] = useState(Array(OTP_LENGTH).fill(''));
@@ -74,12 +76,23 @@ export function LoginPage() {
   const handleSendOtp = async (e) => {
     e.preventDefault();
     if (!email.trim()) return;
+    if (mode === 'register' && !fullName.trim()) {
+      const msg = 'Please enter your full name to create your account.';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
     setErrorMsg('');
     setInfoMsg('');
     setBusy(true);
-    const tid = notify.loading('Sending verification code...');
+    const tid = notify.loading(
+      mode === 'register' ? 'Creating account & sending verification code...' : 'Sending verification code...'
+    );
     try {
-      await sendEmailOtp(email);
+      await sendEmailOtp(email, {
+        shouldCreateUser: true,
+        fullName: mode === 'register' ? fullName : '',
+      });
       setStep('otp');
       setOtpDigits(Array(OTP_LENGTH).fill(''));
       const msg = `We sent an ${OTP_LENGTH}-digit verification code to ${email.trim()}.`;
@@ -107,8 +120,14 @@ export function LoginPage() {
     setBusy(true);
     const tid = notify.loading('Verifying code...');
     try {
-      await verifyEmailOtp(email, token);
-      notify.update(tid, 'success', 'Signed in successfully!');
+      await verifyEmailOtp(email, token, {
+        fullName: mode === 'register' ? fullName : '',
+      });
+      notify.update(
+        tid,
+        'success',
+        mode === 'register' ? 'Account created & verified!' : 'Signed in successfully!'
+      );
     } catch (err) {
       const msg = err?.message || 'Invalid or expired verification code. Please try again.';
       setErrorMsg(msg);
@@ -197,12 +216,52 @@ export function LoginPage() {
               <span>Passwordless Portal</span>
             </span>
             <h1 className="font-serif font-normal text-[30px] sm:text-[34px] leading-[1.15] text-[var(--text)] mt-1">
-              Sign in to <span className="text-[#ff5a00]">{settings?.site_name || 'Portal'}</span>
+              {mode === 'register' ? 'Create Account' : 'Sign in to'}{' '}
+              {mode === 'login' && (
+                <span className="text-[#ff5a00]">{settings?.site_name || 'Portal'}</span>
+              )}
             </h1>
             <p className="text-[14.5px] text-[var(--muted)]">
-              View your orders, live build milestones, and quotes in one place.
+              {mode === 'register'
+                ? 'Register with your email OTP to start ordering and track live builds.'
+                : 'View your orders, live build milestones, and quotes in one place.'}
             </p>
           </div>
+
+          {/* Sliding Sign In / Create Account Tab Switcher */}
+          {step === 'email' && (
+            <div className="grid grid-cols-2 p-1 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]">
+              {[
+                { key: 'login', label: 'Sign In' },
+                { key: 'register', label: 'Register' },
+              ].map((tab) => {
+                const active = mode === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setMode(tab.key);
+                      setErrorMsg('');
+                      setInfoMsg('');
+                    }}
+                    className={`relative py-2 rounded-full text-[13.5px] font-medium cursor-pointer transition-colors ${
+                      active ? 'text-[#140800] font-semibold' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-mode-pill"
+                        transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00]"
+                      />
+                    )}
+                    <span className="relative z-[1]">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {errorMsg && (
             <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 px-4 py-3 text-[14px]">
@@ -251,6 +310,23 @@ export function LoginPage() {
 
           {step === 'email' ? (
             <form onSubmit={handleSendOtp} className="flex flex-col gap-4">
+              {mode === 'register' && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[13px] font-medium text-[var(--muted)]">Full Name</span>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[var(--dim)] absolute left-4 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Your full name"
+                      className="glass-input w-full pl-11 pr-4 py-3 text-[15.5px]"
+                    />
+                  </div>
+                </label>
+              )}
+
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[var(--muted)]">Email Address</span>
                 <div className="relative">
@@ -268,13 +344,30 @@ export function LoginPage() {
 
               <button
                 type="submit"
-                disabled={busy || !email.trim()}
+                disabled={busy || !email.trim() || (mode === 'register' && !fullName.trim())}
                 className="p-btn p-btn-primary w-full py-3.5 disabled:opacity-60"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                <span>Send {OTP_LENGTH}-Digit Code</span>
+                <span>
+                  {mode === 'register' ? 'Create Account & Send Code' : `Send ${OTP_LENGTH}-Digit Code`}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+
+              <p className="text-center text-[13px] text-[var(--muted)] pt-1">
+                {mode === 'register' ? 'Already have an account? ' : 'New here? '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === 'register' ? 'login' : 'register');
+                    setErrorMsg('');
+                    setInfoMsg('');
+                  }}
+                  className="text-[#ff8a3d] font-semibold hover:underline cursor-pointer"
+                >
+                  {mode === 'register' ? 'Sign In' : 'Create an account'}
+                </button>
+              </p>
             </form>
           ) : (
             <div className="flex flex-col gap-5">

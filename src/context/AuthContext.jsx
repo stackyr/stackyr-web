@@ -126,12 +126,14 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const sendEmailOtp = async (email) => {
+  const sendEmailOtp = async (email, { shouldCreateUser = true, fullName = '' } = {}) => {
     if (!supabase) throw new Error('Supabase is not configured.');
+    const cleanName = fullName.trim();
     const { data, error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: {
-        shouldCreateUser: true,
+        shouldCreateUser,
+        ...(cleanName ? { data: { full_name: cleanName } } : {}),
         emailRedirectTo: `${window.location.origin}/my-orders`,
       },
     });
@@ -139,10 +141,11 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const verifyEmailOtp = async (email, token) => {
+  const verifyEmailOtp = async (email, token, { fullName = '' } = {}) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const cleanEmail = email.trim();
     const cleanToken = token.trim();
+    const cleanName = fullName.trim();
 
     // Try 'email' first; if user was just created and unconfirmed, fallback to 'signup'
     let res = await supabase.auth.verifyOtp({
@@ -164,6 +167,12 @@ export function AuthProvider({ children }) {
 
     if (res.error) throw res.error;
     if (res.data?.user?.id) {
+      if (cleanName) {
+        await supabase
+          .from('user_profiles')
+          .update({ full_name: cleanName })
+          .eq('id', res.data.user.id);
+      }
       await fetchProfile(res.data.user.id);
     }
     return res.data;
