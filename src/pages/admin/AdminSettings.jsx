@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2, Globe, Sparkles, Wrench } from 'lucide-react';
+import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2, Globe, Sparkles, Wrench, Copy, ArrowUpRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { ALLOWED_IMAGE_TYPES, validateUploadFile } from '../../lib/validation';
+import { BANNER_THEME_LIST, getBannerTheme, extractCouponFromText } from '../../lib/bannerThemes';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { WaterCard } from '../../components/WaterCard';
@@ -669,26 +670,32 @@ export function AdminSettings() {
               {
                 label: 'Scheduled Maintenance',
                 style: 'maintenance',
-                text: 'Scheduled maintenance tonight from 2:00 AM – 3:00 AM IST. Brief downtime expected — thanks for your patience!',
+                text: 'Scheduled maintenance tonight 2:00–3:00 AM IST.',
                 link: '',
               },
               {
                 label: 'Service Update',
-                style: 'service_update',
-                text: 'Major update live! Faster project scoping, live quotation signatures, and real-time order tracking are now active.',
+                style: 'emerald_pulse',
+                text: 'New update live — faster scoping & live quote signing!',
                 link: '/services',
               },
               {
-                label: 'Coupon Promo',
-                style: 'promo',
-                text: 'Limited-time offer! Use code WELCOME15 at checkout for 15% off your next website or app build.',
+                label: 'VIP Gold Promo',
+                style: 'gold_ticket',
+                text: '15% off your next build — use code WELCOME15',
                 link: '/order?coupon=WELCOME15',
               },
               {
-                label: 'Bookings Open',
-                style: 'info',
-                text: 'Now booking new sprint slots — scope your build in 2 minutes and lock in a confirmed quote.',
-                link: '/order',
+                label: 'Flash Drop',
+                style: 'crimson_flash',
+                text: 'Flash sale: flat $300 off with code LAUNCH300',
+                link: '/order?coupon=LAUNCH300',
+              },
+              {
+                label: 'Aurora Launch',
+                style: 'cyber_aurora',
+                text: 'Bookings open! Use code SAVE10 for 10% off',
+                link: '/order?coupon=SAVE10',
               },
             ].map((tpl) => (
               <button
@@ -711,37 +718,97 @@ export function AdminSettings() {
           </div>
         </div>
 
+        {/* Visual Banner Art Theme Picker */}
+        <div className="flex flex-col gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
+            Banner Art Theme ({BANNER_THEME_LIST.length} Designs)
+          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            {BANNER_THEME_LIST.map((themeObj) => {
+              const Icon = themeObj.icon;
+              const active =
+                form.banner_style === themeObj.key ||
+                (themeObj.key === 'emerald_pulse' && form.banner_style === 'service_update');
+              return (
+                <button
+                  key={themeObj.key}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, banner_style: themeObj.key }))}
+                  className={`rounded-2xl overflow-hidden border text-left cursor-pointer transition-all ${
+                    active
+                      ? 'border-[#ff5a00] ring-2 ring-[#ff5a00]/40 scale-[1.01]'
+                      : 'border-[var(--line)] hover:border-[var(--line-hover)]'
+                  }`}
+                >
+                  <div className={`banner-art-base h-10 px-3 flex items-center justify-between ${themeObj.bgClass}`}>
+                    <Icon className={`w-3.5 h-3.5 relative z-[1] ${themeObj.iconColor}`} />
+                    <span className={`relative z-[1] font-mono text-[9.5px] font-bold px-2 py-0.5 rounded-full border border-dashed ${themeObj.chipClass}`}>
+                      SAVE10
+                    </span>
+                  </div>
+                  <div className="px-3 py-2 bg-[var(--bg-elev)]">
+                    <p className="text-[12.5px] font-semibold text-[var(--text)] truncate">{themeObj.label}</p>
+                    <p className="text-[10.5px] text-[var(--dim)]">{themeObj.tag}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Live Banner Preview */}
+        {(() => {
+          const previewTheme = getBannerTheme(form.banner_style || 'info');
+          const PreviewIcon = previewTheme.icon;
+          const previewCode = extractCouponFromText(form.banner_text);
+          return (
+            <div className="flex flex-col gap-1.5">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
+                Live Preview (Single-Line Slim Mobile Height)
+              </span>
+              <div className={`banner-art-base rounded-xl px-3 py-2 min-h-[34px] text-[12px] font-medium flex items-center justify-center gap-2 ${previewTheme.bgClass}`}>
+                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
+                  <PreviewIcon className={`w-3.5 h-3.5 shrink-0 ${previewTheme.iconColor}`} />
+                  <span className="truncate">{form.banner_text || 'Your slim top announcement preview appears here...'}</span>
+                </span>
+                {previewCode && (
+                  <span className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] font-bold shrink-0 ${previewTheme.chipClass}`}>
+                    <span>{previewCode}</span>
+                    <Copy className="w-3 h-3" />
+                  </span>
+                )}
+                {form.banner_link && (
+                  <span className={`relative z-[1] inline-flex items-center gap-0.5 text-[11.5px] font-semibold shrink-0 ${previewTheme.linkClass}`}>
+                    <span>View</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
+              <p className="text-[11.5px] text-[var(--dim)]">
+                Tip: Include <code className="font-mono text-[#ff8a3d]">use code SAVE10</code> anywhere in the message to automatically show a 1-click Copy button pill.
+              </p>
+            </div>
+          );
+        })()}
+
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 p-4 rounded-[22px] bg-white/60 dark:bg-white/[0.04] border border-white/75 dark:border-white/10">
-          <label className="md:col-span-6 flex flex-col gap-1.5">
-            <span className="font-label text-label-sm">Banner Message</span>
+          <label className="md:col-span-8 flex flex-col gap-1.5">
+            <span className="font-label text-label-sm">Banner Message (Keep short for sleek single-line mobile display)</span>
             <input
               type="text"
               value={form.banner_text}
               onChange={(e) => setForm({ ...form, banner_text: e.target.value })}
-              placeholder="Write your global announcement..."
+              placeholder="e.g. 15% off your build — use code WELCOME15"
               className="glass-input w-full px-4 py-2.5"
             />
           </label>
-          <label className="md:col-span-3 flex flex-col gap-1.5">
-            <span className="font-label text-label-sm">Banner Style</span>
-            <select
-              value={form.banner_style}
-              onChange={(e) => setForm({ ...form, banner_style: e.target.value })}
-              className="glass-input w-full px-3.5 py-2.5"
-            >
-              <option value="info">Announcement (Dark)</option>
-              <option value="maintenance">Maintenance (Amber)</option>
-              <option value="promo">Coupon / Promo (Orange)</option>
-              <option value="service_update">Service Update (Emerald)</option>
-            </select>
-          </label>
-          <label className="md:col-span-3 flex flex-col gap-1.5">
+          <label className="md:col-span-4 flex flex-col gap-1.5">
             <span className="font-label text-label-sm">Optional Link</span>
             <input
               type="text"
               value={form.banner_link}
               onChange={(e) => setForm({ ...form, banner_link: e.target.value })}
-              placeholder="/order or https://..."
+              placeholder="/order?coupon=WELCOME15"
               className="glass-input w-full px-3.5 py-2.5"
             />
           </label>

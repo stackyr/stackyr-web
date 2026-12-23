@@ -12,30 +12,17 @@ import {
   LogOut,
   ChevronDown,
   Tag,
-  Wrench,
-  Megaphone,
-  Sparkles,
+  Copy,
+  Check,
   ArrowUpRight,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { sanitizeSafeUrl } from '../lib/validation';
+import { getBannerTheme, extractCouponFromText } from '../lib/bannerThemes';
 import { BrandMark } from './BrandMark';
-
-const BANNER_STYLE_CLASSES = {
-  info: 'bg-[#1a1613] text-[#fff3e6] border-b border-[#ff5a00]/30',
-  maintenance: 'bg-amber-500 text-[#140800]',
-  promo: 'bg-gradient-to-r from-[#ff5a00] via-[#ff7a24] to-[#ff5a00] text-[#140800]',
-  service_update: 'bg-emerald-500 text-[#051a11]',
-};
-
-const BANNER_ICONS = {
-  info: Megaphone,
-  maintenance: Wrench,
-  promo: Tag,
-  service_update: Sparkles,
-};
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -64,12 +51,29 @@ export function Navbar() {
   const { settings, bannerCoupon } = useSiteConfig();
   const { theme, toggleTheme } = useTheme();
   const { user, profile, isAdmin, signOut } = useAuth();
+  const notify = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState('');
   const closeTimer = useRef(null);
   const bannerStackRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const handleCopyCode = async (code, e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      notify.success(`Coupon ${code} copied!`);
+      setTimeout(() => setCopiedCode(''), 1800);
+    } catch {
+      notify.info(`Code: ${code}`);
+    }
+  };
 
   const siteMode = settings?.site_mode || 'live';
   const showAdminModeBar = isAdmin && (siteMode === 'coming_soon' || siteMode === 'maintenance');
@@ -94,9 +98,10 @@ export function Navbar() {
     };
   }, [hasAnyBanner, showAdminModeBar, showAnnouncementBar, showCouponBar, settings?.banner_text, bannerCoupon?.code]);
 
-  const bannerStyleKey = settings?.banner_style || 'info';
-  const BannerIcon = BANNER_ICONS[bannerStyleKey] || Megaphone;
+  const bannerTheme = getBannerTheme(settings?.banner_style || 'info');
+  const BannerIcon = bannerTheme.icon;
   const safeBannerLink = settings?.banner_link ? sanitizeSafeUrl(settings.banner_link) : '';
+  const detectedAnnouncementCode = extractCouponFromText(settings?.banner_text);
 
   const openAccount = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -127,51 +132,71 @@ export function Navbar() {
         {hasAnyBanner && (
           <div ref={bannerStackRef} className="relative z-20 w-full flex flex-col">
             {showAdminModeBar && (
-              <div className="bg-[#ff5a00] text-[#140800] px-4 py-1.5 text-[12px] sm:text-[12.5px] font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 shadow-sm">
-                <span className="inline-flex items-center gap-1.5">
+              <div className="banner-art-base banner-art-caution text-[#1a0f00] px-3 py-1.5 min-h-[32px] text-[11px] sm:text-[12.5px] font-semibold flex items-center justify-center gap-2 border-b border-amber-700/30">
+                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {siteMode === 'maintenance' ? 'Maintenance Mode' : 'Coming Soon Mode'} is ON — Only admins see the live site.
+                  <span className="truncate">
+                    <span className="hidden sm:inline">
+                      {siteMode === 'maintenance' ? 'Maintenance Mode' : 'Coming Soon Mode'} is ON — Only admins see the live site.
+                    </span>
+                    <span className="sm:hidden">
+                      {siteMode === 'maintenance' ? 'Maintenance ON (Admin)' : 'Coming Soon ON (Admin)'}
+                    </span>
                   </span>
                 </span>
                 <Link
                   to="/admin/settings"
-                  className="inline-flex items-center gap-1 underline underline-offset-2 hover:opacity-80"
+                  className="relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1a0f00]/90 text-amber-300 text-[10.5px] sm:text-[11px] font-semibold shrink-0 hover:bg-[#1a0f00]"
                 >
-                  <Settings className="w-3 h-3" />
-                  <span>Change Mode</span>
+                  <Settings className="w-2.5 h-2.5" />
+                  <span>Change</span>
                 </Link>
               </div>
             )}
 
             {showAnnouncementBar && (
               <div
-                className={`px-4 py-1.5 text-[12.5px] sm:text-[13px] font-medium flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-center ${
-                  BANNER_STYLE_CLASSES[bannerStyleKey] || BANNER_STYLE_CLASSES.info
-                }`}
+                className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}
               >
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <BannerIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="break-words">{settings.banner_text}</span>
+                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                  <BannerIcon className={`w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+                  <span className="truncate">{settings.banner_text}</span>
                 </span>
+
+                {detectedAnnouncementCode && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyCode(detectedAnnouncementCode, e)}
+                    title={`Copy ${detectedAnnouncementCode}`}
+                    className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] sm:text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${bannerTheme.chipClass}`}
+                  >
+                    <span>{detectedAnnouncementCode}</span>
+                    {copiedCode === detectedAnnouncementCode ? (
+                      <Check className="w-3 h-3" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                  </button>
+                )}
+
                 {safeBannerLink && (
                   safeBannerLink.startsWith('/') ? (
                     <Link
                       to={safeBannerLink}
-                      className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                      className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
                     >
-                      <span>View</span>
-                      <ArrowUpRight className="w-3 h-3" />
+                      <span className="hidden sm:inline">View</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     </Link>
                   ) : (
                     <a
                       href={safeBannerLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                      className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
                     >
-                      <span>View</span>
-                      <ArrowUpRight className="w-3 h-3" />
+                      <span className="hidden sm:inline">View</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     </a>
                   )
                 )}
@@ -179,24 +204,42 @@ export function Navbar() {
             )}
 
             {showCouponBar && (
-              <Link
-                to={`/order?coupon=${encodeURIComponent(bannerCoupon.code)}`}
-                className="bg-[#1a1410] border-b border-[#ff5a00]/35 text-[#fff3e6] px-4 py-1.5 text-[12px] sm:text-[12.5px] font-medium flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 hover:bg-[#241b15] transition-colors"
-              >
-                <Tag className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0" />
-                <span>
-                  {bannerCoupon.title || 'Special Offer'}:{' '}
-                  <strong className="text-[#ff8a3d]">
-                    {bannerCoupon.discount_type === 'percent'
-                      ? `${Number(bannerCoupon.discount_value)}% OFF`
-                      : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
-                  </strong>{' '}
-                  with code
+              <div className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}>
+                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
+                  <Tag className={`w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+                  <span className="truncate">
+                    <span className="hidden sm:inline">{bannerCoupon.title || 'Special Offer'}: </span>
+                    <strong className="font-bold">
+                      {bannerCoupon.discount_type === 'percent'
+                        ? `${Number(bannerCoupon.discount_value)}% OFF`
+                        : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                    </strong>
+                    <span className="hidden sm:inline"> — use code</span>
+                  </span>
                 </span>
-                <span className="font-mono font-bold text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00] text-[#140800]">
-                  {bannerCoupon.code}
-                </span>
-              </Link>
+
+                <button
+                  type="button"
+                  onClick={(e) => handleCopyCode(bannerCoupon.code, e)}
+                  title={`Copy ${bannerCoupon.code}`}
+                  className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] sm:text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${bannerTheme.chipClass}`}
+                >
+                  <span>{bannerCoupon.code}</span>
+                  {copiedCode === bannerCoupon.code ? (
+                    <Check className="w-3 h-3" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                </button>
+
+                <Link
+                  to={`/order?coupon=${encodeURIComponent(bannerCoupon.code)}`}
+                  className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
+                >
+                  <span className="hidden sm:inline">Use</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
             )}
           </div>
         )}
