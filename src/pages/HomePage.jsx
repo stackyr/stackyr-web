@@ -731,7 +731,7 @@ export function HomePage() {
                   key={idx}
                   initial={{ opacity: 0, y: 24 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.12 }}
+                  viewport={{ once: true, amount: 0.02 }}
                   transition={{ duration: 0.5, delay: (idx % 2) * 0.08 }}
                 >
                   <Link to="/order" className="peelo-work h-full">
@@ -825,7 +825,7 @@ export function HomePage() {
           <motion.div
             initial={{ opacity: 0, y: 26 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
+            viewport={{ once: true, amount: 0.02 }}
             transition={{ duration: 0.55 }}
             className="peelo-about-card"
           >
@@ -934,7 +934,7 @@ export function HomePage() {
                     key={srv.id}
                     initial={{ opacity: 0, y: 24 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.12 }}
+                    viewport={{ once: true, amount: 0.02 }}
                     transition={{ duration: 0.45, delay: idx * 0.06 }}
                     className={`peelo-plan h-full ${isHot ? 'peelo-plan-hot' : ''}`}
                   >

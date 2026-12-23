@@ -12,6 +12,8 @@ import {
   Loader2,
   Trash2,
   Tag,
+  ChevronUp,
+  Bot,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useAuth } from '../context/AuthContext';
@@ -66,6 +68,11 @@ export function OrderStudioPage() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponErr, setCouponErr] = useState('');
 
+  // Conversational AI typing + mobile summary drawer state
+  const [aiPhase, setAiPhase] = useState('thinking'); // 'thinking' | 'typing' | 'done'
+  const [typedPrompt, setTypedPrompt] = useState('');
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+
   useEffect(() => {
     if (!preselectedSlug) return;
     setAnswers((prev) => {
@@ -112,6 +119,116 @@ export function OrderStudioPage() {
   }, [visibleSteps.length, currentIdx]);
 
   const currentStep = visibleSteps[currentIdx] || null;
+
+  // Build context-aware AI acknowledgment based on the user's previous answer
+  const aiReaction = useMemo(() => {
+    if (currentIdx === 0 || !visibleSteps[currentIdx - 1]) {
+      return 'AI Architect ready — let’s build your scope.';
+    }
+    const prevStep = visibleSteps[currentIdx - 1];
+    const prevVal = answers[prevStep.step_key];
+    if (prevStep.step_key === 'project_type' && prevVal) {
+      const matched = services.find((s) => s.slug === prevVal);
+      return `Got it — ${matched?.title || String(prevVal).replace(/-/g, ' ')}!`;
+    }
+    if (Array.isArray(prevVal)) {
+      return prevVal.length > 0
+        ? `Logged ${prevVal.length} feature${prevVal.length > 1 ? 's' : ''} — updating estimate live.`
+        : 'Skipped extras — keeping things lean!';
+    }
+    if (prevStep.input_type === 'budget_timeline') {
+      const b = answers.budget_amount ? `$${Number(answers.budget_amount).toLocaleString()}` : 'custom budget';
+      const t = answers.timeline || 'flexible timeline';
+      return `Noted — ${b} · ${t}.`;
+    }
+    if (prevStep.input_type === 'file_upload') {
+      return attachments.length > 0
+        ? `Received ${attachments.length} file${attachments.length > 1 ? 's' : ''} — almost done!`
+        : 'No files yet — you can share them later too.';
+    }
+    if (prevVal && typeof prevVal === 'string') {
+      return `Nice pick — ${prevVal.slice(0, 32)}${prevVal.length > 32 ? '…' : ''}!`;
+    }
+    return 'Noted! Next quick question:';
+  }, [currentIdx, visibleSteps, answers, services, attachments.length]);
+
+  // Simulated AI thinking dots -> smooth letter-by-letter typewriter reveal on every step
+  useEffect(() => {
+    const fullText = currentStep?.prompt || '';
+    if (!fullText) {
+      setTypedPrompt('');
+      setAiPhase('done');
+      return undefined;
+    }
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      setTypedPrompt(fullText);
+      setAiPhase('done');
+      return undefined;
+    }
+
+    setTypedPrompt('');
+    setAiPhase('thinking');
+
+    let typeTimer = null;
+    const thinkTimer = setTimeout(() => {
+      setAiPhase('typing');
+      let i = 0;
+      const stepSize = fullText.length > 75 ? 2 : 1;
+      typeTimer = setInterval(() => {
+        i += stepSize;
+        if (i >= fullText.length) {
+          setTypedPrompt(fullText);
+          setAiPhase('done');
+          clearInterval(typeTimer);
+        } else {
+          setTypedPrompt(fullText.slice(0, i));
+        }
+      }, 17);
+    }, currentIdx === 0 ? 360 : 480);
+
+    return () => {
+      clearTimeout(thinkTimer);
+      if (typeTimer) clearInterval(typeTimer);
+    };
+  }, [currentStep?.step_key, currentStep?.prompt, currentIdx]);
+
+  const finishTypingNow = () => {
+    if (aiPhase !== 'done' && currentStep?.prompt) {
+      setTypedPrompt(currentStep.prompt);
+      setAiPhase('done');
+    }
+  };
+
+  // Compact history pills for already-answered steps so user can jump back & edit
+  const historyChips = useMemo(() => {
+    return visibleSteps.slice(0, currentIdx).map((s, idx) => {
+      const raw = answers[s.step_key];
+      let summary = '';
+      if (s.step_key === 'project_type' && raw) {
+        const srv = services.find((sv) => sv.slug === raw);
+        summary = srv?.title || String(raw).replace(/-/g, ' ');
+      } else if (Array.isArray(raw)) {
+        summary = raw.length > 0 ? `${raw.length} selected` : 'Skipped';
+      } else if (s.input_type === 'budget_timeline') {
+        summary = answers.budget_amount
+          ? `$${Number(answers.budget_amount).toLocaleString()}`
+          : answers.timeline || 'Budget set';
+      } else if (s.input_type === 'file_upload') {
+        summary = attachments.length > 0 ? `${attachments.length} file(s)` : 'No files';
+      } else if (raw) {
+        summary = String(raw).slice(0, 18);
+      } else {
+        summary = `Step ${idx + 1}`;
+      }
+      return { idx, label: summary };
+    });
+  }, [visibleSteps, currentIdx, answers, services, attachments.length]);
 
   const estimateSummary = useMemo(() => {
     let base = 0;
@@ -482,7 +599,7 @@ export function OrderStudioPage() {
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 pb-32">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-10 pb-40 lg:pb-32">
         {configLoading && visibleSteps.length === 0 ? (
           <div className="py-24 flex items-center justify-center gap-3 text-light-on-surface-variant">
             <Loader2 className="w-5 h-5 animate-spin text-orange-500" />
@@ -535,24 +652,93 @@ export function OrderStudioPage() {
                 </motion.div>
               ) : currentStep ? (
                 <>
-                  {/* AI Assistant Prompt Bubble */}
-                  <div className="flex items-start gap-3.5">
-                    <div className="cut-badge btn-liquid w-11 h-11 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-5 h-5" />
+                  {/* Compact Answered Conversation Pills (tap to jump back & edit) */}
+                  {historyChips.length > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+                      {historyChips.map((chip) => (
+                        <button
+                          key={chip.idx}
+                          type="button"
+                          onClick={() => {
+                            setErrorMsg('');
+                            setCurrentIdx(chip.idx);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--line)] hover:border-[#ff5a00]/50 text-[11.5px] font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                        >
+                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <span>{chip.label}</span>
+                        </button>
+                      ))}
                     </div>
-                    <WaterCard variant="lg" interactive={false} className="px-6 py-5 max-w-xl">
-                      <p className="font-headline text-headline-sm text-light-on-surface dark:text-white mb-1.5 text-balance">
-                        {currentStep.prompt}
-                      </p>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-2">
-                        <span className="inline-flex gap-1 shrink-0" aria-hidden="true">
-                          <span className="anim-dot-1 w-1.5 h-1.5 rounded-full bg-orange-500" />
-                          <span className="anim-dot-2 w-1.5 h-1.5 rounded-full bg-orange-500/70" />
-                          <span className="anim-dot-3 w-1.5 h-1.5 rounded-full bg-orange-500/60" />
-                        </span>
-                        <span>{currentStep.helper_text}</span>
-                      </p>
-                    </WaterCard>
+                  )}
+
+                  {/* AI Architect Conversational Prompt Bubble (Thinking Dots -> Typewriter) */}
+                  <div className="flex items-start gap-2.5 sm:gap-3.5">
+                    <div className="relative shrink-0 mt-0.5">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#ff8a3d] to-[#ff5a00] text-[#140800] flex items-center justify-center shadow-[0_10px_28px_-10px_rgba(255,90,0,0.65)]">
+                        {aiPhase === 'thinking' ? (
+                          <Bot className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
+                        ) : (
+                          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+                        )}
+                      </div>
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[var(--bg)]" />
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                      {/* Reaction Pill acknowledging previous answer */}
+                      <motion.div
+                        key={`react-${currentIdx}`}
+                        initial={{ opacity: 0, x: -6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.25 }}
+                        className="inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11px] font-medium text-[#ff8a3d]"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#ff5a00]" />
+                        <span className="truncate max-w-[260px] sm:max-w-none">{aiReaction}</span>
+                      </motion.div>
+
+                      <button
+                        type="button"
+                        onClick={finishTypingNow}
+                        className="text-left w-full max-w-2xl cursor-pointer focus:outline-none"
+                        aria-label={currentStep.prompt}
+                      >
+                        <WaterCard
+                          variant="lg"
+                          interactive={false}
+                          className="px-4 sm:px-6 py-3.5 sm:py-5 rounded-tl-md border-[#ff5a00]/25"
+                        >
+                          {aiPhase === 'thinking' ? (
+                            <div className="flex items-center gap-2.5 py-1 text-[13.5px] sm:text-[14.5px] text-[var(--muted)]">
+                              <span className="inline-flex gap-1" aria-hidden="true">
+                                <span className="anim-dot-1 w-2 h-2 rounded-full bg-[#ff5a00]" />
+                                <span className="anim-dot-2 w-2 h-2 rounded-full bg-[#ff5a00]/75" />
+                                <span className="anim-dot-3 w-2 h-2 rounded-full bg-[#ff5a00]/55" />
+                              </span>
+                              <span>Thinking based on your answer...</span>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="font-headline text-[19px] sm:text-[24px] leading-[1.28] text-[var(--text)] text-balance">
+                                {typedPrompt || currentStep.prompt}
+                                {aiPhase === 'typing' && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="inline-block w-[2px] h-[1.05em] bg-[#ff5a00] align-middle ml-1 animate-pulse"
+                                  />
+                                )}
+                              </p>
+                              {currentStep.helper_text && (
+                                <p className="font-body text-[12.5px] sm:text-[13.5px] text-[var(--muted)] mt-1.5 leading-snug">
+                                  {currentStep.helper_text}
+                                </p>
+                              )}
+                            </>
+                          )}
+                        </WaterCard>
+                      </button>
+                    </div>
                   </div>
 
                   {errorMsg && (
@@ -972,8 +1158,8 @@ export function OrderStudioPage() {
               )}
             </section>
 
-            {/* Right-side Live Order Summary */}
-            <aside className="lg:col-span-4 lg:sticky lg:top-28">
+            {/* Right-side Live Order Summary (Desktop) */}
+            <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-28">
               <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
                 <div className="flex items-center justify-between border-b border-zinc-300/50 dark:border-white/10 pb-4">
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-white">
@@ -1056,29 +1242,119 @@ export function OrderStudioPage() {
         )}
       </main>
 
-      {/* Bottom Floating Navigation Pill */}
+      {/* Mobile Live Summary Slide-Up Sheet */}
+      <AnimatePresence>
+        {!submittedOrder && mobileSummaryOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSummaryOpen(false)}
+              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="relative z-10 rounded-t-[28px] bg-[var(--card)] border-t border-[var(--line)] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[80dvh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+                <h2 className="font-serif text-[22px] text-[var(--text)]">Live Estimate Summary</h2>
+                <button
+                  type="button"
+                  onClick={() => setMobileSummaryOpen(false)}
+                  aria-label="Close summary"
+                  className="w-8 h-8 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-3 text-[13.5px]">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--muted)]">Service</span>
+                  <span className="font-semibold text-[var(--text)] text-right">{estimateSummary.serviceTitle}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--muted)]">Design Vibe</span>
+                  <span className="text-[var(--text)]">{estimateSummary.designVibe}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[var(--muted)]">Timeline</span>
+                  <span className="font-mono text-[var(--text)]">{estimateSummary.timeline}</span>
+                </div>
+                {estimateSummary.features.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {estimateSummary.features.map((f) => (
+                      <span
+                        key={f}
+                        className="px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11.5px] text-[#ff8a3d]"
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="pt-3 border-t border-[var(--line)] flex items-baseline justify-between">
+                  <span className="text-[var(--muted)]">
+                    {appliedCoupon ? 'Est. Total (After Discount)' : 'Est. Budget'}
+                  </span>
+                  <span className="font-mono text-[22px] font-bold text-[#ff5a00] tabular-nums">
+                    {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
+                  </span>
+                </div>
+                {appliedCoupon && estimateSummary.discountAmount > 0 && (
+                  <p className="text-right font-mono text-[12px] text-emerald-400">
+                    Saved ${estimateSummary.discountAmount.toLocaleString()} with {appliedCoupon.code}
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Bottom Floating Navigation Pill + Mobile Estimate Trigger */}
       {!submittedOrder && currentStep && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 rounded-full glass-panel p-2 flex items-center gap-2 shadow-[0_20px_50px_-10px_rgba(12,74,110,0.3)]">
+        <div className="fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md lg:w-auto flex flex-col items-center gap-2">
+          {/* Mobile Compact Estimate Strip */}
           <button
             type="button"
-            onClick={handleBack}
-            disabled={currentIdx === 0 || submitting}
-            aria-label="Previous step"
-            className="cut-badge btn-glass inline-flex items-center justify-center w-11 h-11 text-zinc-800 dark:text-white disabled:opacity-40 cursor-pointer"
+            onClick={() => setMobileSummaryOpen(true)}
+            className="lg:hidden w-full rounded-full bg-[var(--card)]/95 backdrop-blur-md border border-[var(--line)] px-4 py-1.5 flex items-center justify-between gap-2 text-[12px] shadow-lg cursor-pointer"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <span className="text-[var(--muted)] truncate">
+              {estimateSummary.serviceTitle}
+            </span>
+            <span className="inline-flex items-center gap-1 font-mono font-bold text-[#ff8a3d] shrink-0 tabular-nums">
+              {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
+              <ChevronUp className="w-3.5 h-3.5" />
+            </span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleNext}
-            disabled={submitting || uploading}
-            className="cut-btn btn-liquid inline-flex items-center justify-center gap-2 px-7 py-2.5 font-label text-label-lg disabled:opacity-60 cursor-pointer"
-          >
-            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            <span>{currentIdx === visibleSteps.length - 1 ? 'Submit Brief' : 'Continue'}</span>
-            {!submitting && <ArrowRight className="w-4 h-4" />}
-          </button>
+          <div className="w-full lg:w-auto rounded-full glass-panel p-1.5 sm:p-2 flex items-center gap-2 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.45)]">
+            <button
+              type="button"
+              onClick={handleBack}
+              disabled={currentIdx === 0 || submitting}
+              aria-label="Previous step"
+              className="cut-badge btn-glass inline-flex items-center justify-center w-11 h-11 shrink-0 text-zinc-800 dark:text-white disabled:opacity-40 cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={submitting || uploading}
+              className="cut-btn btn-liquid flex-1 lg:flex-none inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-2.5 font-label text-label-lg disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              <span>{currentIdx === visibleSteps.length - 1 ? 'Submit Brief' : 'Continue'}</span>
+              {!submitting && <ArrowRight className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
       )}
     </div>
