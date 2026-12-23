@@ -1,4 +1,5 @@
 import React from 'react';
+import { sanitizeSafeUrl } from '../lib/validation';
 
 function slugify(text) {
   return String(text || '')
@@ -68,13 +69,15 @@ function formatInline(text) {
         </code>
       );
     } else if (first.type === 'link') {
+      const safeHref = sanitizeSafeUrl(first.match[2]);
+      const isExternal = safeHref.startsWith('http://') || safeHref.startsWith('https://');
       parts.push(
         <a
           key={keyIdx++}
-          href={first.match[2]}
+          href={safeHref}
           className="text-light-primary dark:text-dark-primary underline underline-offset-2"
-          target={first.match[2].startsWith('http') ? '_blank' : undefined}
-          rel={first.match[2].startsWith('http') ? 'noreferrer' : undefined}
+          target={isExternal ? '_blank' : undefined}
+          rel={isExternal ? 'noopener noreferrer' : undefined}
         >
           {first.match[1]}
         </a>

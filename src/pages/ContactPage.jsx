@@ -4,6 +4,7 @@ import { Mail, Phone, MapPin, Clock, MessageCircle, Send, CheckCircle2, Loader2 
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
+import { isValidEmail, isValidName, isValidPhone, sanitizeText } from '../lib/validation';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { WaterCard } from '../components/WaterCard';
 
@@ -30,15 +31,39 @@ export function ContactPage() {
       notify.error(msg);
       return;
     }
+    if (!isValidName(form.name)) {
+      const msg = 'Please enter your full name (minimum 2 characters).';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
+    if (!isValidEmail(form.email)) {
+      const msg = 'Please enter a valid email address.';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
+    if (!isValidPhone(form.phone)) {
+      const msg = 'Please enter a valid phone / WhatsApp number (7–15 digits).';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
+    if (sanitizeText(form.message, 2000).length < 5) {
+      const msg = 'Please write a short message (minimum 5 characters).';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
     setSending(true);
     setErrorMsg('');
     const tid = notify.loading('Sending your message...');
     try {
       const payload = {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
-        message: form.message.trim(),
+        name: sanitizeText(form.name, 100),
+        email: form.email.trim().toLowerCase(),
+        phone: sanitizeText(form.phone, 30),
+        message: sanitizeText(form.message, 2000),
       };
       const { error } = await supabase.from('contact_messages').insert(payload);
       if (error) throw error;

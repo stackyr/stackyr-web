@@ -127,11 +127,11 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={api.current}>
       {children}
 
-      {/* Floating Toast Stack — Top-center on mobile, Bottom-right on desktop */}
+      {/* Floating Toast Stack — Safe-area top on mobile, Bottom-right on desktop */}
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="fixed z-[120] top-4 inset-x-4 sm:top-auto sm:left-auto sm:bottom-5 sm:right-5 flex flex-col gap-2.5 items-center sm:items-end pointer-events-none"
+        className="fixed z-[120] top-[max(0.75rem,env(safe-area-inset-top))] inset-x-3 sm:top-auto sm:left-auto sm:bottom-5 sm:right-5 flex flex-col gap-2 items-center sm:items-end pointer-events-none"
       >
         <AnimatePresence initial={false}>
           {toasts.map((t) => {
@@ -141,22 +141,22 @@ export function ToastProvider({ children }) {
               <motion.div
                 key={t.id}
                 layout
-                initial={{ opacity: 0, y: 18, scale: 0.94 }}
+                initial={{ opacity: 0, y: 16, scale: 0.94 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95, transition: { duration: 0.16 } }}
                 transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className={`pointer-events-auto w-full max-w-sm rounded-2xl bg-[var(--card)] border ${st.border} shadow-[0_18px_46px_-14px_rgba(0,0,0,0.72)] px-4 py-3 flex items-start gap-3 text-[var(--text)]`}
+                className={`pointer-events-auto w-full max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-2xl bg-[var(--card)] border ${st.border} shadow-[0_18px_46px_-14px_rgba(0,0,0,0.72)] px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-start gap-2.5 sm:gap-3 text-[var(--text)]`}
               >
-                <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${st.iconBg}`}>
-                  <Icon className={`w-4 h-4 ${t.type === 'loading' ? 'animate-spin' : ''}`} />
+                <span className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${st.iconBg}`}>
+                  <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${t.type === 'loading' ? 'animate-spin' : ''}`} />
                 </span>
                 <div className="flex-1 min-w-0 pt-0.5">
                   {t.title && (
-                    <p className="text-[12.5px] font-semibold text-[var(--text)] leading-tight mb-0.5">
+                    <p className="text-[12px] sm:text-[12.5px] font-semibold text-[var(--text)] leading-tight mb-0.5">
                       {t.title}
                     </p>
                   )}
-                  <p className="text-[13.5px] leading-snug text-[var(--muted)] break-words">
+                  <p className="text-[12.5px] sm:text-[13.5px] leading-snug text-[var(--muted)] break-words">
                     {t.message}
                   </p>
                 </div>

@@ -16,6 +16,13 @@ import { useSiteConfig } from '../context/SiteConfigContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
+import {
+  isValidName,
+  isValidPhone,
+  sanitizeSafeUrl,
+  sanitizeText,
+  validateUploadFile,
+} from '../lib/validation';
 import { BrandMark } from '../components/BrandMark';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
@@ -65,7 +72,8 @@ export function OrderStudioPage() {
     setAnswers((prev) => ({
       ...prev,
       contact_name: prev.contact_name || profile?.full_name || '',
-      contact_email: prev.contact_email || user.email || '',
+      // Always lock order email to the authenticated user's verified email (prevents cross-account spoofing)
+      contact_email: user.email || '',
       contact_phone: prev.contact_phone || profile?.whatsapp || profile?.phone || '',
     }));
   }, [user, profile]);
@@ -176,8 +184,12 @@ export function OrderStudioPage() {
     try {
       const uploaded = [];
       for (const file of list) {
+        const check = validateUploadFile(file, { maxMB: 10 });
+        if (!check.ok) {
+          throw new Error(check.error);
+        }
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const path = `public-uploads/${Date.now()}-${safeName}`;
+        const path = `${user?.id || 'auth'}/${Date.now()}-${safeName}`;
         const { error } = await supabase.storage.from('order-attachments').upload(path, file);
         if (error) throw error;
         uploaded.push({ name: file.name, path, size: file.size });
@@ -196,8 +208,12 @@ export function OrderStudioPage() {
   const validateCurrentStep = () => {
     if (!currentStep) return true;
     if (currentStep.input_type === 'contact_group') {
-      if (!answers.contact_name?.trim() || !answers.contact_email?.trim()) {
-        setErrorMsg('Please enter your full name and email address to receive your Order ID.');
+      if (!isValidName(answers.contact_name)) {
+        setErrorMsg('Please enter your full name (minimum 2 characters).');
+        return false;
+      }
+      if (answers.contact_phone && !isValidPhone(answers.contact_phone)) {
+        setErrorMsg('Please enter a valid phone / WhatsApp number (7–15 digits).');
         return false;
       }
       return true;
@@ -249,14 +265,24 @@ export function OrderStudioPage() {
         : '';
       const timelineStr = answers.timeline || '2–4 Weeks';
 
+      // Always bind order ownership & email strictly to the verified authenticated JWT session
+      const verifiedEmail = String(user.email || '').trim().toLowerCase();
+      const safeAnswers = {
+        ...answers,
+        contact_name: sanitizeText(answers.contact_name || profile?.full_name || 'Client', 100),
+        contact_email: verifiedEmail,
+        contact_phone: sanitizeText(answers.contact_phone || '', 30),
+        ...(answers.reference_url ? { reference_url: sanitizeSafeUrl(answers.reference_url) } : {}),
+      };
+
       const payload = {
         order_code: orderCode,
         user_id: user.id,
-        service_slug: answers.project_type || '',
-        client_name: answers.contact_name?.trim() || 'Client',
-        client_email: answers.contact_email?.trim() || '',
-        client_phone: answers.contact_phone?.trim() || '',
-        answers,
+        service_slug: sanitizeText(answers.project_type || '', 80),
+        client_name: safeAnswers.contact_name,
+        client_email: verifiedEmail,
+        client_phone: safeAnswers.contact_phone,
+        answers: safeAnswers,
         attachments,
         budget: budgetStr,
         timeline: timelineStr,
@@ -329,18 +355,19 @@ export function OrderStudioPage() {
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             />
           </div>
-          <div className="px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-            <Link to="/" className="shrink-0">
+          <div className="px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3">
+            <Link to="/" className="shrink-0 min-w-0">
               <BrandMark />
             </Link>
 
-            <span className="cut-badge px-3.5 py-1 bg-orange-500/10 dark:bg-orange-400/15 border border-orange-500/25 font-mono text-label-sm sm:text-label-md text-orange-600 dark:text-orange-300 tabular-nums">
-              {submittedOrder ? 'Completed' : `Step ${currentIdx + 1} / ${totalSteps}`}
+            <span className="cut-badge px-2.5 sm:px-3.5 py-1 bg-orange-500/10 dark:bg-orange-400/15 border border-orange-500/25 font-mono text-[11px] sm:text-label-md text-orange-600 dark:text-orange-300 tabular-nums whitespace-nowrap shrink-0">
+              {submittedOrder ? 'Done' : `Step ${currentIdx + 1}/${totalSteps}`}
             </span>
 
             <Link
               to="/"
-              className="cut-badge btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 font-label text-label-sm sm:text-label-md text-zinc-700 dark:text-zinc-200"
+              className="cut-badge btn-glass inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3.5 sm:py-1.5 font-label text-label-sm sm:text-label-md text-zinc-700 dark:text-zinc-200 shrink-0"
+              aria-label="Save & Exit"
             >
               <X className="w-4 h-4" />
               <span className="hidden sm:inline">Save &amp; Exit</span>
@@ -657,15 +684,17 @@ export function OrderStudioPage() {
                             />
                           </label>
                           <label className="flex flex-col gap-1.5">
-                            <span className="font-label text-label-md">Work Email *</span>
+                            <span className="font-label text-label-md">Verified Account Email *</span>
                             <input
                               type="email"
                               required
-                              value={answers.contact_email || ''}
-                              onChange={(e) => setAnswer('contact_email', e.target.value)}
-                              placeholder="alex@company.com"
-                              className="glass-input w-full px-4 py-3"
+                              readOnly
+                              value={user?.email || answers.contact_email || ''}
+                              className="glass-input w-full px-4 py-3 opacity-75 cursor-not-allowed"
                             />
+                            <span className="text-[11.5px] text-[var(--dim)]">
+                              Locked to your signed-in account for order ownership security.
+                            </span>
                           </label>
                           <label className="flex flex-col gap-1.5">
                             <span className="font-label text-label-md">WhatsApp / Phone</span>

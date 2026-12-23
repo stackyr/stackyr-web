@@ -10,9 +10,17 @@ export const isSupabaseConfigured = Boolean(
     !supabaseAnonKey.includes('your-supabase-anon-key')
 );
 
+/**
+ * Hardened Supabase Client:
+ * - PKCE OAuth / OTP code exchange flow (strongest SPA protection against token interception)
+ * - Short-lived signed JWTs rotated automatically via Supabase refresh tokens
+ * - Explicit storageKey isolation
+ */
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
+        flowType: 'pkce',
+        storageKey: 'stackyr_auth_session',
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
@@ -39,8 +47,8 @@ export async function fetchGoogleAuthEnabled() {
 }
 
 /**
- * Invokes the Supabase `send-email` Edge Function safely.
- * Never throws or blocks user flows if Resend or Edge Functions aren't deployed yet.
+ * Invokes the Supabase `send-email` Edge Function safely with the active user JWT when signed in.
+ * Never throws or blocks user flows if Edge Functions aren't deployed yet.
  */
 export async function invokeSendEmail(type, data) {
   if (!supabase) {
@@ -49,9 +57,14 @@ export async function invokeSendEmail(type, data) {
   }
   try {
     const siteUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+
     const { data: res, error } = await supabase.functions.invoke('send-email', {
       body: { type, data, siteUrl },
+      ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
     });
+
     if (error) {
       console.warn('[invokeSendEmail] Edge function warning:', error.message || error);
       return { ok: false, error };

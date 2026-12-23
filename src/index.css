@@ -114,9 +114,11 @@ body {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 12px 22px;
+    max-width: 100%;
+    padding: 11px 20px;
     border-radius: 999px;
-    font: 500 15.5px/1.35 var(--sans);
+    font: 500 15px/1.3 var(--sans);
+    text-align: center;
     position: relative;
     overflow: hidden;
     border: 1px solid var(--line);
@@ -125,6 +127,15 @@ body {
     cursor: pointer;
     white-space: nowrap;
     transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  @media (max-width: 639.98px) {
+    .p-btn,
+    .cut-btn {
+      padding: 10px 16px;
+      font-size: 14px;
+      white-space: normal;
+      line-height: 1.25;
+    }
   }
   .p-btn:hover:not(:disabled),
   .cut-btn:hover:not(:disabled) {
@@ -480,6 +491,11 @@ body {
     transform: none;
   }
 
+  @media (max-width: 639.98px) {
+    .peelo-work { padding: 16px; gap: 12px; }
+    .peelo-work-overlay { padding: 20px; }
+    .peelo-work-overlay h6 { font-size: 18px; }
+  }
   /* ---------- Sticky Stacked How It Works ---------- */
   .peelo-svc {
     position: sticky;
@@ -490,6 +506,14 @@ body {
     gap: 40px;
     padding: 40px 0;
     z-index: 1;
+  }
+  @media (max-width: 1023.98px) {
+    .peelo-svc {
+      position: relative;
+      top: auto;
+      gap: 20px;
+      padding: 28px 0;
+    }
   }
 
   /* ---------- Meet The Studio / Team Card ---------- */
@@ -568,6 +592,9 @@ body {
     background: var(--card);
     color: var(--text);
     transition: border-color 0.25s ease, transform 0.25s ease;
+  }
+  @media (max-width: 639.98px) {
+    .peelo-plan { padding: 22px; gap: 16px; }
   }
   .peelo-plan:hover {
     border-color: var(--line-hover);

@@ -36,11 +36,13 @@ export function MyOrdersPage() {
       let { data, error } = await supabase
         .from('orders')
         .select('id, order_code, service_slug, client_name, client_email, budget, timeline, status, quote_amount, quotation_data, quotation_expires_at, client_signed_at, admin_message, created_at')
+        .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) {
         const fallback = await supabase
           .from('orders')
           .select('id, order_code, service_slug, client_name, client_email, budget, timeline, status, quote_amount, admin_message, created_at')
+          .eq('user_id', user.id)
           .order('created_at', { ascending: false });
         data = fallback.data;
       }
@@ -58,12 +60,12 @@ export function MyOrdersPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <span className="cut-badge inline-block px-3.5 py-1 bg-orange-500/10 border border-orange-500/25 font-label text-label-sm text-orange-600 dark:text-orange-300 mb-2">
             Client Workspace
           </span>
-          <h1 className="font-headline text-display-md-mobile md:text-headline-lg text-light-on-surface dark:text-white">
-            Welcome back, <span className="text-liquid-gradient">{profile?.full_name || user?.email}</span>
+          <h1 className="font-headline text-display-md-mobile md:text-headline-lg text-light-on-surface dark:text-white break-words">
+            Welcome back, <span className="text-liquid-gradient break-all sm:break-normal">{profile?.full_name || user?.email}</span>
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             All project orders linked to your account appear below with live status updates.
@@ -72,7 +74,7 @@ export function MyOrdersPage() {
 
         <Link
           to="/order"
-          className="cut-btn btn-liquid inline-flex items-center gap-2 px-5 py-3 font-label text-label-md"
+          className="cut-btn btn-liquid w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 font-label text-label-md shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>New Project Brief</span>
@@ -141,7 +143,7 @@ export function MyOrdersPage() {
 
                   <Link
                     to={`/track?code=${encodeURIComponent(order.order_code)}&email=${encodeURIComponent(order.client_email)}`}
-                    className="cut-btn btn-glass inline-flex items-center gap-2 px-5 py-2.5 text-orange-600 dark:text-orange-300 font-label text-label-md"
+                    className="cut-btn btn-glass w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-orange-600 dark:text-orange-300 font-label text-label-md"
                   >
                     <span>Inspect Milestones</span>
                     <ArrowRight className="w-4 h-4" />

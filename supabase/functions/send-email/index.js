@@ -1,11 +1,34 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import nodemailer from 'npm:nodemailer@6.9.16';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+function getCorsHeaders(req) {
+  const allowedRaw = Deno.env.get('ALLOWED_ORIGINS') || '';
+  const reqOrigin = req.headers.get('origin') || '';
+  let allowOrigin = '*';
+  if (allowedRaw.trim()) {
+    const list = allowedRaw.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+    if (reqOrigin && list.includes(reqOrigin.replace(/\/$/, ''))) {
+      allowOrigin = reqOrigin;
+    } else if (list.length > 0) {
+      allowOrigin = list[0];
+    }
+  }
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  };
+}
+
+function generateSecure6DigitOtp() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
+}
+
+function isValidEmailFormat(email) {
+  return typeof email === 'string' && /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email.trim());
+}
 
 function escapeHtml(val) {
   if (val === null || val === undefined) return '';
@@ -126,13 +149,28 @@ async function sendViaSmtp({ transporter, from, to, subject, html, replyTo, atta
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+  if (req.method !== 'POST') {
+    return new Response(
+      JSON.stringify({ ok: false, error: 'Method not allowed' }),
+      { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
   }
 
   try {
     const body = await req.json();
     const { type, data = {}, siteUrl = '' } = body || {};
+
+    // Basic PDF base64 cap (6 MB) to prevent memory abuse
+    if (data?.quotation_pdf_base64 && String(data.quotation_pdf_base64).length > 8_500_000) {
+      return new Response(
+        JSON.stringify({ ok: false, error: 'PDF attachment exceeds max allowed size.' }),
+        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     const gmailUser = Deno.env.get('GMAIL_USER') || Deno.env.get('SMTP_USER');
     const gmailPass = Deno.env.get('GMAIL_APP_PASSWORD') || Deno.env.get('SMTP_PASS');
@@ -148,8 +186,11 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (supabaseUrl && serviceRoleKey) {
-      const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
+    const supabaseAdmin = supabaseUrl && serviceRoleKey
+      ? createClient(supabaseUrl, serviceRoleKey)
+      : null;
+
+    if (supabaseAdmin) {
       const { data: settingsRow } = await supabaseAdmin
         .from('site_settings')
         .select('site_name, contact_email, admin_notification_email')
@@ -157,6 +198,36 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (settingsRow) {
         settings = { ...settings, ...settingsRow };
+      }
+    }
+
+    // Strict JWT + Admin Role enforcement for order_updated emails
+    if (type === 'order_updated' && supabaseAdmin) {
+      const authHeader = req.headers.get('authorization') || '';
+      const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (!jwt) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Authorization required.' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      const { data: userRes, error: authErr } = await supabaseAdmin.auth.getUser(jwt);
+      if (authErr || !userRes?.user?.id) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Invalid session token.' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      const { data: prof } = await supabaseAdmin
+        .from('user_profiles')
+        .select('role')
+        .eq('id', userRes.user.id)
+        .maybeSingle();
+      if (prof?.role !== 'admin') {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Admin role required.' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
       }
     }
 
@@ -435,6 +506,76 @@ Deno.serve(async (req) => {
           })
         );
       }
+    } else if (type === 'quotation_otp') {
+      const orderCode = String(data.order_code || '').trim();
+      const targetEmail = String(data.email || '').trim().toLowerCase();
+
+      if (!orderCode || !isValidEmailFormat(targetEmail)) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Valid order code and email are required.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      if (!supabaseAdmin) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Database service role not available.' }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const otpCode = generateSecure6DigitOtp();
+      const { data: otpRes, error: otpRpcErr } = await supabaseAdmin.rpc('create_quotation_otp', {
+        p_order_code: orderCode,
+        p_email: targetEmail,
+        p_otp_code: otpCode,
+      });
+
+      if (otpRpcErr) {
+        return new Response(
+          JSON.stringify({ ok: false, error: otpRpcErr.message || 'Unable to create OTP.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      if (!otpRes?.ok) {
+        return new Response(
+          JSON.stringify({ ok: false, error: otpRes?.error || 'Unable to generate quotation OTP.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const otpHtml = wrapEmailLayout({
+        siteName: settings.site_name,
+        heading: 'Verify Quotation Signature',
+        preheader: `Your 6-digit OTP to confirm ${otpRes.quote_number || orderCode}`,
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(otpRes.client_name || 'there')}</strong>,</p>
+          <p style="margin:0 0 16px;">Enter this one-time verification code to legally confirm and digitally sign quotation <strong style="color:#ff8a3d;">${escapeHtml(otpRes.quote_number || orderCode)}</strong> for order <strong style="color:#fff3e6;">${escapeHtml(orderCode)}</strong>.</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#0a0908;border-radius:16px;border:1px solid #ff5a00;border-collapse:separate;">
+            <tr>
+              <td style="padding:18px 12px;text-align:center;">
+                <div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#a8998a;font-weight:600;margin-bottom:8px;">
+                  Quotation Confirmation OTP
+                </div>
+                <div style="font-family:'Courier New',Consolas,Menlo,monospace;font-size:28px;line-height:34px;font-weight:700;letter-spacing:6px;color:#ff8a3d;white-space:nowrap;">
+                  ${otpCode}
+                </div>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:0;font-size:12.5px;color:#a8998a;">This code expires in <strong style="color:#fff3e6;">10 minutes</strong> and can only be used once. If you did not initiate this approval, do not share this code.</p>
+        `,
+      });
+
+      results.push(
+        await sendViaSmtp({
+          transporter,
+          from: fromHeader,
+          to: targetEmail,
+          subject: `[${orderCode}] ${otpCode} — Verify Quotation Signature`,
+          html: otpHtml,
+          replyTo: settings.contact_email || gmailUser,
+        })
+      );
     } else if (type === 'quotation_approved') {
       const orderCode = data.order_code || '';
       const quoteNum = data.quote_number || `QTN-${orderCode}`;

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
+import { isValidEmail, sanitizeSafeUrl } from '../lib/validation';
 
 export function Footer() {
   const { settings, services, pagesList } = useSiteConfig();
@@ -21,8 +22,8 @@ export function Footer() {
 
   const handleQuickJoin = async (e) => {
     e.preventDefault();
-    const cleaned = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    const cleaned = email.trim().toLowerCase();
+    if (!isValidEmail(cleaned)) {
       const msg = 'Enter an email address like you@company.com.';
       setStatusMsg(msg);
       notify.error(msg);
@@ -107,9 +108,9 @@ export function Footer() {
                 {socialLinks.map((link, idx) => (
                   <a
                     key={idx}
-                    href={link.url || '#'}
+                    href={sanitizeSafeUrl(link.url) || '#'}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-[14px] text-[var(--text)] opacity-55 hover:opacity-100 hover:text-[#ff8a3d] transition-all py-1"
                   >
                     {link.label}

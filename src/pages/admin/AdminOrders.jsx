@@ -784,33 +784,35 @@ export function AdminOrders() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 pt-2">
                   <button
                     type="submit"
                     disabled={saving}
-                    className="cut-btn btn-liquid inline-flex items-center gap-2 px-6 py-3 font-label text-label-md cursor-pointer"
+                    className="cut-btn btn-liquid inline-flex items-center justify-center gap-2 px-6 py-3 font-label text-label-md cursor-pointer w-full sm:w-auto"
                   >
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Send className="w-4 h-4 shrink-0" />}
                     <span>Save &amp; Update Order</span>
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={waSharing}
-                    onClick={() => handleShareWhatsAppPdf(selectedOrder)}
-                    className="cut-btn btn-glass inline-flex items-center gap-2 px-5 py-3 text-emerald-400 font-label text-label-md cursor-pointer disabled:opacity-60"
-                  >
-                    {waSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
-                    <span>Send PDF via WhatsApp</span>
-                  </button>
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={waSharing}
+                      onClick={() => handleShareWhatsAppPdf(selectedOrder)}
+                      className="cut-btn btn-glass inline-flex items-center justify-center gap-2 px-4 py-3 text-emerald-600 dark:text-emerald-400 font-label text-[13px] cursor-pointer disabled:opacity-60 w-full sm:w-auto"
+                    >
+                      {waSharing ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
+                      <span>WhatsApp PDF</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openWhatsAppClient(selectedOrder)}
-                    className="cut-btn btn-glass inline-flex items-center gap-2 px-4 py-3 text-[var(--muted)] font-label text-label-sm cursor-pointer"
-                  >
-                    <span>Text Only</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => openWhatsAppClient(selectedOrder)}
+                      className="cut-btn btn-glass inline-flex items-center justify-center gap-2 px-4 py-3 text-[var(--muted)] font-label text-[13px] cursor-pointer w-full sm:w-auto"
+                    >
+                      <span>Text Only</span>
+                    </button>
+                  </div>
                 </div>
               </form>
             </motion.div>

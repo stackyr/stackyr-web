@@ -5,6 +5,7 @@ import { ChevronDown, CheckCircle2, Loader2, Send, MessageCircle } from 'lucide-
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
+import { isValidEmail, isValidName, isValidPhone, sanitizeText } from '../lib/validation';
 import { SlidingArrow } from '../components/Navbar';
 
 const DEFAULT_TEAM = [
@@ -311,15 +312,39 @@ export function HomePage() {
       notify.error(msg);
       return;
     }
+    if (!isValidName(contactForm.name)) {
+      const msg = 'Please enter your full name (minimum 2 characters).';
+      setContactErr(msg);
+      notify.error(msg);
+      return;
+    }
+    if (!isValidEmail(contactForm.email)) {
+      const msg = 'Please enter a valid email address.';
+      setContactErr(msg);
+      notify.error(msg);
+      return;
+    }
+    if (!isValidPhone(contactForm.phone)) {
+      const msg = 'Please enter a valid phone / WhatsApp number (7–15 digits).';
+      setContactErr(msg);
+      notify.error(msg);
+      return;
+    }
+    if (sanitizeText(contactForm.message, 2000).length < 5) {
+      const msg = 'Please enter a brief message (minimum 5 characters).';
+      setContactErr(msg);
+      notify.error(msg);
+      return;
+    }
     setContactSending(true);
     setContactErr('');
     const tid = notify.loading('Sending your message...');
     try {
       const payload = {
-        name: contactForm.name.trim(),
-        email: contactForm.email.trim(),
-        phone: contactForm.phone.trim(),
-        message: contactForm.message.trim(),
+        name: sanitizeText(contactForm.name, 100),
+        email: contactForm.email.trim().toLowerCase(),
+        phone: sanitizeText(contactForm.phone, 30),
+        message: sanitizeText(contactForm.message, 2000),
       };
       const { error: dbErr } = await supabase.from('contact_messages').insert(payload);
       if (dbErr) throw dbErr;

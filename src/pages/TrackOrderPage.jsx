@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Circle, RefreshCw, Loader2, Search, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { isValidEmail, isValidOrderCode } from '../lib/validation';
 import { WaterCard } from '../components/WaterCard';
 import { ClientQuotationSign } from '../components/ClientQuotationSign';
 
@@ -26,8 +27,16 @@ export function TrackOrderPage() {
 
   const lookupOrder = async (codeToFetch, emailToFetch) => {
     const c = (codeToFetch ?? orderCode).trim();
-    const em = (emailToFetch ?? email).trim();
+    const em = (emailToFetch ?? email).trim().toLowerCase();
     if (!c || !em || !supabase) return;
+    if (!isValidOrderCode(c)) {
+      setErrorMsg('Please enter a valid Order ID (e.g. STK-2026-104).');
+      return;
+    }
+    if (!isValidEmail(em)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
 
     setLoading(true);
     setNotFound(false);

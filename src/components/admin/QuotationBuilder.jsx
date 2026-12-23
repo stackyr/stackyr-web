@@ -530,30 +530,30 @@ export function QuotationBuilder({
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="shrink-0 px-6 py-4 border-t border-[var(--line)] bg-[var(--bg-elev)] flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={handlePreview} className="p-btn py-2 px-4 text-[13.5px]">
-              <Eye className="w-4 h-4" />
-              <span>Preview PDF</span>
+        {/* Footer Actions — Clean 2-col touch grid on mobile */}
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-[var(--line)] bg-[var(--bg-elev)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            <button type="button" onClick={handlePreview} className="p-btn py-2 px-3 sm:px-4 text-[13px] w-full sm:w-auto">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>Preview</span>
             </button>
-            <button type="button" onClick={handleDownload} className="p-btn py-2 px-4 text-[13.5px]">
-              <Download className="w-4 h-4" />
-              <span>Download PDF</span>
+            <button type="button" onClick={handleDownload} className="p-btn py-2 px-3 sm:px-4 text-[13px] w-full sm:w-auto">
+              <Download className="w-4 h-4 shrink-0" />
+              <span>PDF</span>
             </button>
             <button
               type="button"
               onClick={handleWhatsApp}
               disabled={sharing}
-              className="p-btn py-2 px-4 text-[13.5px] !text-emerald-400"
+              className="p-btn col-span-2 sm:col-span-1 py-2 px-3 sm:px-4 text-[13px] !text-emerald-400 w-full sm:w-auto"
             >
-              {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+              {sharing ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <MessageCircle className="w-4 h-4 shrink-0" />}
               <span>Share PDF on WhatsApp</span>
             </button>
           </div>
 
-          <button type="button" onClick={handleSave} className="p-btn p-btn-primary py-2.5 px-6 text-[14px]">
-            <Save className="w-4 h-4" />
+          <button type="button" onClick={handleSave} className="p-btn p-btn-primary py-2.5 px-6 text-[14px] w-full sm:w-auto">
+            <Save className="w-4 h-4 shrink-0" />
             <span>Apply to Order</span>
           </button>
         </div>

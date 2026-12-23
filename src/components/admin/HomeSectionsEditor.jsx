@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Upload, Loader2, ChevronDown } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { ALLOWED_IMAGE_TYPES, validateUploadFile } from '../../lib/validation';
 import { useToast } from '../../context/ToastContext';
 
 const SECTION_TABS = [
@@ -22,6 +23,11 @@ export function HomeSectionsEditor({ data, onChange }) {
 
   const uploadImage = async (keyId, file, onUrl) => {
     if (!file || !supabase) return;
+    const check = validateUploadFile(file, { allowedTypes: ALLOWED_IMAGE_TYPES, maxMB: 5 });
+    if (!check.ok) {
+      notify.error(check.error);
+      return;
+    }
     setUploadingId(keyId);
     const tid = notify.loading(`Uploading ${file.name}...`);
     try {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { ALLOWED_IMAGE_TYPES, validateUploadFile } from '../../lib/validation';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { WaterCard } from '../../components/WaterCard';
@@ -82,6 +83,12 @@ export function AdminSettings() {
 
   const handleAssetUpload = async (key, file) => {
     if (!file || !supabase) return;
+    const check = validateUploadFile(file, { allowedTypes: ALLOWED_IMAGE_TYPES, maxMB: 5 });
+    if (!check.ok) {
+      setErrorMsg(check.error);
+      notify.error(check.error);
+      return;
+    }
     setUploadingKey(key);
     setErrorMsg('');
     const label = key.replace(/_/g, ' ');
@@ -242,7 +249,7 @@ export function AdminSettings() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4">
                   <div className="w-20 h-14 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-white/10 flex items-center justify-center overflow-hidden p-2 shrink-0">
                     {url ? (
                       <img src={url} alt={asset.label} className="max-w-full max-h-full object-contain" />

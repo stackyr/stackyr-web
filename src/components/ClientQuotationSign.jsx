@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -7,16 +7,20 @@ import {
   Loader2,
   ShieldCheck,
   AlertTriangle,
+  Mail,
 } from 'lucide-react';
 import { supabase, invokeSendEmail } from '../lib/supabase';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { SignaturePad } from './SignaturePad';
+import { isValidName, isValidOtp } from '../lib/validation';
 import {
   computeQuotationTotals,
   formatMoney,
   generateQuotationPdfAsync,
 } from '../lib/quotationPdf';
+
+const SIGN_OTP_LENGTH = 6;
 
 function getRemainingLabel(expiresAt) {
   if (!expiresAt) return '';
@@ -30,7 +34,7 @@ function getRemainingLabel(expiresAt) {
 
 /**
  * Interactive Digital Signature & Quotation Confirmation Panel for Clients.
- * Mounted inside TrackOrderPage and MyOrdersPage whenever an order carries quotation_data.
+ * Requires bcrypt-verified 6-digit Email OTP before approving & locking the quote.
  */
 export function ClientQuotationSign({ order, email, onApproved }) {
   const { settings } = useSiteConfig();
@@ -42,12 +46,26 @@ export function ClientQuotationSign({ order, email, onApproved }) {
   const [signerName, setSignerName] = useState(order?.client_name || '');
   const [signatureUrl, setSignatureUrl] = useState('');
   const [accepted, setAccepted] = useState(false);
+
+  // Quotation Signature OTP state
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpDigits, setOtpDigits] = useState(Array(SIGN_OTP_LENGTH).fill(''));
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const otpRefs = useRef([]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   if (!quotation || !Array.isArray(quotation.items) || quotation.items.length === 0) {
     return null;
   }
 
+  const targetEmail = (email || order?.client_email || '').trim().toLowerCase();
   const isSigned = Boolean(quotation.client_signature || order?.client_signed_at || order?.status === 'Approved');
   const isCancelled = order?.status === 'Cancelled';
   const expiresAt = order?.quotation_expires_at;
@@ -59,7 +77,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
     const tid = notify.loading('Generating quotation PDF...');
     try {
       const { doc, filename } = await generateQuotationPdfAsync({
-        order: { ...order, client_email: email || order?.client_email || '' },
+        order: { ...order, client_email: targetEmail },
         quotation: qOverride || quotation,
         settings,
       });
@@ -70,9 +88,75 @@ export function ClientQuotationSign({ order, email, onApproved }) {
     }
   };
 
+  const handleSendSignatureOtp = async () => {
+    if (!isValidName(signerName, 2, 100)) {
+      notify.error('Please enter your full name first.');
+      return;
+    }
+    if (!signatureUrl) {
+      notify.error('Please draw or type your digital signature first.');
+      return;
+    }
+    if (!accepted) {
+      notify.error('Please accept the quotation scope and payment terms first.');
+      return;
+    }
+    if (cooldown > 0) return;
+
+    setSendingOtp(true);
+    const tid = notify.loading(`Sending 6-digit OTP to ${targetEmail}...`);
+    try {
+      const res = await invokeSendEmail('quotation_otp', {
+        order_code: order.order_code,
+        email: targetEmail,
+      });
+      if (!res?.ok || res?.skipped) {
+        throw new Error(res?.error || res?.message || 'Unable to send verification OTP. Check send-email Edge Function.');
+      }
+      setOtpSent(true);
+      setOtpDigits(Array(SIGN_OTP_LENGTH).fill(''));
+      setCooldown(60);
+      notify.update(tid, 'success', `6-digit verification OTP sent to ${targetEmail}!`);
+      setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    } catch (err) {
+      notify.update(tid, 'error', err?.message || 'Failed to send verification OTP.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleOtpChange = (idx, value) => {
+    const cleaned = value.replace(/\D/g, '');
+    if (!cleaned) {
+      const next = [...otpDigits];
+      next[idx] = '';
+      setOtpDigits(next);
+      return;
+    }
+    if (cleaned.length > 1) {
+      const next = Array(SIGN_OTP_LENGTH).fill('');
+      const slice = cleaned.slice(0, SIGN_OTP_LENGTH);
+      for (let i = 0; i < slice.length; i++) next[i] = slice[i];
+      setOtpDigits(next);
+      setTimeout(() => otpRefs.current[Math.min(SIGN_OTP_LENGTH - 1, slice.length - 1)]?.focus(), 0);
+      return;
+    }
+    const next = [...otpDigits];
+    next[idx] = cleaned;
+    setOtpDigits(next);
+    if (idx < SIGN_OTP_LENGTH - 1) otpRefs.current[idx + 1]?.focus();
+  };
+
+  const handleOtpKeyDown = (idx, e) => {
+    if (e.key === 'Backspace' && !otpDigits[idx] && idx > 0) {
+      otpRefs.current[idx - 1]?.focus();
+    }
+  };
+
   const handleApprove = async (e) => {
     e.preventDefault();
-    if (!signerName.trim()) {
+    const otpCode = otpDigits.join('').trim();
+    if (!isValidName(signerName, 2, 100)) {
       notify.error('Please enter your full name.');
       return;
     }
@@ -84,13 +168,17 @@ export function ClientQuotationSign({ order, email, onApproved }) {
       notify.error('Please confirm you accept the quotation scope and payment terms.');
       return;
     }
+    if (!isValidOtp(otpCode, SIGN_OTP_LENGTH)) {
+      notify.error('Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
     if (!supabase) {
       notify.error('Database connection is not ready.');
       return;
     }
 
     setSubmitting(true);
-    const tid = notify.loading('Recording signature & confirming your quotation...');
+    const tid = notify.loading('Verifying OTP & confirming your quotation...');
     try {
       const signedAt = new Date().toISOString();
       const signedQuotation = {
@@ -98,14 +186,16 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         client_signature: signatureUrl,
         client_signer_name: signerName.trim(),
         client_signed_at: signedAt,
+        otp_verified: true,
       };
 
-      // Verify & persist securely via SECURITY DEFINER RPC
+      // Server-side bcrypt OTP verification + status update to 'Approved'
       const { data: updatedRows, error: rpcErr } = await supabase.rpc('approve_quotation', {
         p_order_code: order.order_code,
-        p_email: (email || order.client_email || '').trim(),
+        p_email: targetEmail,
         p_client_signature: signatureUrl,
         p_signer_name: signerName.trim(),
+        p_otp_code: otpCode,
       });
       if (rpcErr) throw rpcErr;
 
@@ -116,7 +206,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         order: {
           ...order,
           ...(updatedOrder || {}),
-          client_email: email || order.client_email || '',
+          client_email: targetEmail,
           status: 'Approved',
           client_signed_at: signedAt,
         },
@@ -124,7 +214,6 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         settings,
       });
 
-      // Optionally archive signed PDF in storage if user is authenticated
       let signedPdfUrl = '';
       try {
         const path = `quotations/signed-${order.order_code}-${Date.now()}.pdf`;
@@ -141,12 +230,11 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         // Non-fatal: email still carries the full base64 dual-signed PDF
       }
 
-      // Send dual-signed confirmation PDF to BOTH Client AND Admin!
       const emailRes = await invokeSendEmail('quotation_approved', {
         order_code: order.order_code,
         quote_number: signedQuotation.quote_number,
         client_name: signerName.trim(),
-        client_email: (email || order.client_email || '').trim(),
+        client_email: targetEmail,
         grand_total: formatMoney(totals.total, currency),
         signed_at: signedAt,
         quotation_pdf_filename: `SIGNED-${filename}`,
@@ -154,9 +242,10 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         quotation_pdf_url: signedPdfUrl,
       });
 
-      const msg = emailRes?.ok && !emailRes?.skipped
-        ? 'Quotation approved! Signed PDF emailed to you and our team.'
-        : 'Quotation signed & order approved!';
+      const msg =
+        emailRes?.ok && !emailRes?.skipped
+          ? 'OTP verified & quotation approved! Signed PDF emailed to you and our team.'
+          : 'OTP verified! Quotation signed & order approved.';
       notify.update(tid, 'success', msg);
 
       if (onApproved) {
@@ -169,17 +258,17 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         });
       }
     } catch (err) {
-      notify.update(tid, 'error', err?.message || 'Unable to confirm quotation. It may have expired.');
+      notify.update(tid, 'error', err?.message || 'OTP verification failed or quotation expired.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="rounded-2xl border border-[#ff5a00]/35 bg-[var(--bg-elev)] p-5 sm:p-6 flex flex-col gap-5">
+    <div className="rounded-2xl border border-[#ff5a00]/35 bg-[var(--bg-elev)] p-4 sm:p-6 flex flex-col gap-4 sm:gap-5">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
           <span
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
               isSigned
@@ -197,16 +286,16 @@ export function ClientQuotationSign({ order, email, onApproved }) {
               <FileSignature className="w-5 h-5" />
             )}
           </span>
-          <div>
-            <h3 className="font-serif text-[22px] leading-tight text-[var(--text)]">
+          <div className="min-w-0">
+            <h3 className="font-serif text-[20px] sm:text-[22px] leading-tight text-[var(--text)]">
               {isSigned
                 ? 'Quotation Signed & Approved'
                 : isExpired || isCancelled
                   ? 'Quotation Expired / Cancelled'
                   : 'Review & Sign Quotation'}
             </h3>
-            <p className="font-mono text-[12px] text-[var(--muted)] mt-0.5">
-              {quotation.quote_number} · Grand Total:{' '}
+            <p className="font-mono text-[11.5px] sm:text-[12px] text-[var(--muted)] mt-0.5 break-all">
+              {quotation.quote_number} ·{' '}
               <span className="text-[#ff8a3d] font-semibold">
                 {formatMoney(totals.total, currency)}
               </span>
@@ -217,13 +306,13 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         <div className="flex flex-wrap items-center gap-2">
           {!isSigned && !isCancelled && countdown && (
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold border whitespace-nowrap ${
                 isExpired
                   ? 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                   : 'bg-[#ff5a00]/10 border-[#ff5a00]/30 text-[#ff8a3d]'
               }`}
             >
-              <Clock className="w-3.5 h-3.5" />
+              <Clock className="w-3.5 h-3.5 shrink-0" />
               <span>{countdown}</span>
             </span>
           )}
@@ -232,7 +321,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
             onClick={() => handleDownloadPdf()}
             className="p-btn py-2 px-4 text-[13px]"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>{isSigned ? 'Signed PDF' : 'Download PDF'}</span>
           </button>
         </div>
@@ -241,21 +330,21 @@ export function ClientQuotationSign({ order, email, onApproved }) {
       {/* Itemized Scope Summary */}
       <div className="rounded-xl border border-[var(--line)] bg-[var(--card)] divide-y divide-[var(--line)] overflow-hidden">
         {quotation.items.map((item, idx) => (
-          <div key={idx} className="px-4 py-3 flex items-center justify-between gap-3 text-[13.5px]">
+          <div key={idx} className="px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 text-[13px] sm:text-[13.5px]">
             <div className="min-w-0">
-              <p className="font-medium text-[var(--text)] truncate">{item.description}</p>
+              <p className="font-medium text-[var(--text)] break-words">{item.description}</p>
               {item.details && (
-                <p className="text-[12px] text-[var(--muted)] truncate">{item.details}</p>
+                <p className="text-[12px] text-[var(--muted)] break-words">{item.details}</p>
               )}
             </div>
-            <span className="font-mono text-[13px] text-[var(--text)] shrink-0">
+            <span className="font-mono text-[12.5px] text-[var(--text)] shrink-0">
               {item.qty} × {formatMoney(item.rate, currency)}
             </span>
           </div>
         ))}
-        <div className="px-4 py-3 bg-[var(--bg-elev)] flex items-center justify-between text-[14px]">
+        <div className="px-3.5 sm:px-4 py-3 bg-[var(--bg-elev)] flex items-center justify-between gap-2 text-[14px]">
           <span className="font-semibold text-[var(--text)]">Grand Total</span>
-          <span className="font-serif text-[22px] text-[#ff5a00]">
+          <span className="font-serif text-[20px] sm:text-[22px] text-[#ff5a00]">
             {formatMoney(totals.total, currency)}
           </span>
         </div>
@@ -264,14 +353,15 @@ export function ClientQuotationSign({ order, email, onApproved }) {
       {/* State: Already Signed */}
       {isSigned ? (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div className="text-[13.5px] text-emerald-300">
-              <p className="font-semibold">
+            <div className="text-[13px] sm:text-[13.5px] text-emerald-300 min-w-0">
+              <p className="font-semibold break-words">
                 Approved by {quotation.client_signer_name || order?.client_name}
+                {quotation.otp_verified ? ' (Email OTP Verified)' : ''}
               </p>
               {(quotation.client_signed_at || order?.client_signed_at) && (
-                <p className="font-mono text-[12px] opacity-85">
+                <p className="font-mono text-[11.5px] opacity-85">
                   Signed on {new Date(quotation.client_signed_at || order.client_signed_at).toLocaleString()}
                 </p>
               )}
@@ -286,14 +376,13 @@ export function ClientQuotationSign({ order, email, onApproved }) {
           )}
         </div>
       ) : isExpired || isCancelled ? (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[13.5px] text-rose-400">
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[13px] sm:text-[13.5px] text-rose-400">
           This quotation was not confirmed within the 7-day approval window and can no longer be signed. Contact our team to request an updated quote.
         </div>
       ) : (
-        /* Interactive Client Signature Confirmation Form */
         <form onSubmit={handleApprove} className="flex flex-col gap-4 pt-1 border-t border-[var(--line)]">
-          <p className="text-[12.5px] text-[var(--muted)]">
-            Note: Unconfirmed quotations are automatically cancelled after <strong>7 days</strong>. Sign below to lock in your quote and move your order straight to <strong>Approved</strong>.
+          <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">
+            Unconfirmed quotations auto-cancel after <strong>7 days</strong>. Sign below and verify with a <strong>6-digit email OTP</strong> sent to <span className="font-mono text-[var(--text)] break-all">{targetEmail}</span> to confirm &amp; approve.
           </p>
 
           <label className="flex flex-col gap-1">
@@ -314,7 +403,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
             label="Your Digital Signature *"
             value={signatureUrl}
             defaultName={signerName}
-            height={136}
+            height={132}
             onChange={setSignatureUrl}
           />
 
@@ -326,18 +415,66 @@ export function ClientQuotationSign({ order, email, onApproved }) {
               className="w-4 h-4 mt-0.5 accent-[#ff5a00] shrink-0"
             />
             <span>
-              I accept the deliverables, total price ({formatMoney(totals.total, currency)}), and payment terms listed in quotation <strong>{quotation.quote_number}</strong>.
+              I accept the deliverables, total price ({formatMoney(totals.total, currency)}), and payment terms listed in <strong>{quotation.quote_number}</strong>.
             </span>
           </label>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="p-btn p-btn-primary w-full sm:w-fit px-7 py-3 disabled:opacity-60"
-          >
-            {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSignature className="w-4 h-4" />}
-            <span>{submitting ? 'Confirming...' : 'Confirm, Sign & Approve Quotation'}</span>
-          </button>
+          {!otpSent ? (
+            <button
+              type="button"
+              onClick={handleSendSignatureOtp}
+              disabled={sendingOtp}
+              className="p-btn p-btn-primary w-full sm:w-fit px-6 py-3 disabled:opacity-60"
+            >
+              {sendingOtp ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Mail className="w-4 h-4 shrink-0" />}
+              <span>{sendingOtp ? 'Sending OTP...' : 'Send Verification OTP to Email'}</span>
+            </button>
+          ) : (
+            <div className="rounded-2xl border border-[#ff5a00]/35 bg-[var(--card)] p-4 flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[13px] font-semibold text-[var(--text)]">
+                  Enter 6-Digit Email OTP
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSendSignatureOtp}
+                  disabled={sendingOtp || cooldown > 0}
+                  className="text-[12.5px] font-medium text-[#ff8a3d] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-6 gap-1.5 sm:gap-2 w-full max-w-sm">
+                {otpDigits.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      otpRefs.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={digit}
+                    onChange={(e) => handleOtpChange(idx, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                    aria-label={`Signature OTP digit ${idx + 1}`}
+                    className="glass-input w-full min-w-0 px-0 h-11 sm:h-12 text-center font-mono text-[17px] font-bold"
+                  />
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || otpDigits.join('').length !== SIGN_OTP_LENGTH}
+                className="p-btn p-btn-primary w-full sm:w-fit px-7 py-3 disabled:opacity-60"
+              >
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <FileSignature className="w-4 h-4 shrink-0" />}
+                <span>{submitting ? 'Verifying & Signing...' : 'Verify OTP & Approve'}</span>
+              </button>
+            </div>
+          )}
         </form>
       )}
     </div>

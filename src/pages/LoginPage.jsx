@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { fetchGoogleAuthEnabled } from '../lib/supabase';
+import { isValidEmail, isValidName, isValidPhone, isValidLocation, isValidOtp } from '../lib/validation';
 import { BrandMark } from '../components/BrandMark';
 import { WaterCard } from '../components/WaterCard';
 
@@ -77,36 +78,72 @@ export function LoginPage() {
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    if (mode === 'register' && (!fullName.trim() || !phone.trim() || !locationText.trim())) {
-      const msg = 'Please enter your name, preferred WhatsApp/phone number, and location.';
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      const msg = 'Please enter a valid email address (e.g. you@domain.com).';
       setErrorMsg(msg);
       notify.error(msg);
       return;
     }
+
+    if (mode === 'register') {
+      if (!isValidName(fullName, 2, 100)) {
+        const msg = 'Please enter your full name (minimum 2 characters).';
+        setErrorMsg(msg);
+        notify.error(msg);
+        return;
+      }
+      if (!isValidPhone(phone, { required: true })) {
+        const msg = 'Please enter a valid WhatsApp / phone number (7–15 digits).';
+        setErrorMsg(msg);
+        notify.error(msg);
+        return;
+      }
+      if (!isValidLocation(locationText, 2, 120)) {
+        const msg = 'Please enter your city and country.';
+        setErrorMsg(msg);
+        notify.error(msg);
+        return;
+      }
+    }
+
     setErrorMsg('');
     setInfoMsg('');
     setBusy(true);
     const tid = notify.loading(
-      mode === 'register' ? 'Creating account & sending verification code...' : 'Sending verification code...'
+      mode === 'register' ? 'Creating account & sending verification code...' : 'Checking account & sending code...'
     );
     try {
-      await sendEmailOtp(email, {
-        shouldCreateUser: true,
-        fullName: mode === 'register' ? fullName : '',
-        phone: mode === 'register' ? phone : '',
-        location: mode === 'register' ? locationText : '',
+      await sendEmailOtp(cleanEmail, {
+        // Strict register-first: login NEVER creates a brand-new user
+        shouldCreateUser: mode === 'register',
+        fullName: mode === 'register' ? fullName.trim() : '',
+        phone: mode === 'register' ? phone.trim() : '',
+        location: mode === 'register' ? locationText.trim() : '',
       });
       setStep('otp');
       setOtpDigits(Array(OTP_LENGTH).fill(''));
-      const msg = `We sent an ${OTP_LENGTH}-digit verification code to ${email.trim()}.`;
+      const msg = `We sent an ${OTP_LENGTH}-digit verification code to ${cleanEmail}.`;
       setInfoMsg(msg);
       notify.update(tid, 'success', msg);
       setTimeout(() => inputRefs.current[0]?.focus(), 80);
     } catch (err) {
-      const msg = err?.message || 'Failed to send verification code.';
-      setErrorMsg(msg);
-      notify.update(tid, 'error', msg);
+      const raw = String(err?.message || '').toLowerCase();
+      if (
+        mode === 'login' &&
+        (raw.includes('signups not allowed') ||
+          raw.includes('user not found') ||
+          raw.includes('not found') ||
+          raw.includes('no user'))
+      ) {
+        const msg = 'User not found! Please register first to create your account.';
+        setErrorMsg(msg);
+        notify.update(tid, 'error', msg);
+      } else {
+        const msg = err?.message || 'Failed to send verification code.';
+        setErrorMsg(msg);
+        notify.update(tid, 'error', msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -114,7 +151,7 @@ export function LoginPage() {
 
   const handleVerifyOtp = async (codeOverride) => {
     const token = (codeOverride || otpDigits.join('')).trim();
-    if (token.length !== OTP_LENGTH) {
+    if (!isValidOtp(token, OTP_LENGTH)) {
       const msg = `Please enter the full ${OTP_LENGTH}-digit verification code.`;
       setErrorMsg(msg);
       notify.error(msg);
@@ -273,8 +310,21 @@ export function LoginPage() {
           )}
 
           {errorMsg && (
-            <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 px-4 py-3 text-[14px]">
-              {errorMsg}
+            <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 px-4 py-2.5 text-[13.5px] flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words">{errorMsg}</span>
+              {mode === 'login' && errorMsg.toLowerCase().includes('user not found') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setErrorMsg('');
+                    setInfoMsg('');
+                  }}
+                  className="text-[12.5px] font-semibold text-[#ff8a3d] underline cursor-pointer shrink-0"
+                >
+                  Register now →
+                </button>
+              )}
             </div>
           )}
 

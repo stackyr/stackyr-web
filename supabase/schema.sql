@@ -391,13 +391,16 @@ TO authenticated
 USING (public.is_admin())
 WITH CHECK (public.is_admin());
 
--- orders (strictly authenticated clients only — login required to place orders)
+-- orders (strictly authenticated owner only — ZERO cross-account email spoofing or leakage)
 DROP POLICY IF EXISTS "Public insert orders" ON public.orders;
 DROP POLICY IF EXISTS "Authenticated insert own orders" ON public.orders;
 CREATE POLICY "Authenticated insert own orders"
 ON public.orders FOR INSERT
 TO authenticated
-WITH CHECK (user_id = auth.uid());
+WITH CHECK (
+  user_id = auth.uid()
+  AND LOWER(TRIM(client_email)) = LOWER(TRIM(COALESCE(auth.email(), '')))
+);
 
 DROP POLICY IF EXISTS "Client read own orders" ON public.orders;
 CREATE POLICY "Client read own orders"
@@ -405,7 +408,6 @@ ON public.orders FOR SELECT
 TO authenticated
 USING (
   user_id = auth.uid()
-  OR LOWER(client_email) = LOWER(COALESCE(auth.email(), ''))
   OR public.is_admin()
 );
 
@@ -548,11 +550,110 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.track_order(TEXT, TEXT) TO anon, authenticated;
 
+-- ============================================================================
+-- 5.1 QUOTATION E-SIGNATURE BCRYPT OTP TABLE (Server-only via SECURITY DEFINER)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.quotation_otps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  otp_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ NULL,
+  last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.quotation_otps ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.quotation_otps FROM anon, authenticated;
+
+-- Called ONLY by Edge Function (service_role) to store a bcrypt-hashed 6-digit OTP
+CREATE OR REPLACE FUNCTION public.create_quotation_otp(
+  p_order_code TEXT,
+  p_email TEXT,
+  p_otp_code TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders%ROWTYPE;
+  v_last_sent TIMESTAMPTZ;
+BEGIN
+  SELECT * INTO v_order
+  FROM public.orders o
+  WHERE LOWER(TRIM(o.order_code)) = LOWER(TRIM(p_order_code))
+    AND LOWER(TRIM(o.client_email)) = LOWER(TRIM(p_email))
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Order not found or email mismatch.');
+  END IF;
+
+  IF v_order.status = 'Cancelled' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'This order was cancelled.');
+  END IF;
+
+  IF v_order.quotation_data IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'No quotation is ready for signature yet.');
+  END IF;
+
+  IF v_order.quotation_expires_at IS NOT NULL AND v_order.quotation_expires_at < NOW() THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'This quotation expired after 7 days.');
+  END IF;
+
+  IF v_order.client_signed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'This quotation is already signed and approved.');
+  END IF;
+
+  -- 60-second rate-limit cooldown against OTP spam
+  SELECT q.last_sent_at INTO v_last_sent
+  FROM public.quotation_otps q
+  WHERE q.order_id = v_order.id
+    AND q.used_at IS NULL
+  ORDER BY q.created_at DESC
+  LIMIT 1;
+
+  IF v_last_sent IS NOT NULL AND v_last_sent > NOW() - INTERVAL '60 seconds' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Please wait 60 seconds before requesting another OTP.');
+  END IF;
+
+  -- Invalidate any previous unused OTPs for this order
+  UPDATE public.quotation_otps SET used_at = NOW()
+  WHERE order_id = v_order.id AND used_at IS NULL;
+
+  -- Hash the 6-digit OTP using bcrypt (cost 10) via pgcrypto
+  INSERT INTO public.quotation_otps (order_id, email, otp_hash, expires_at, last_sent_at)
+  VALUES (
+    v_order.id,
+    LOWER(TRIM(p_email)),
+    extensions.crypt(TRIM(p_otp_code), extensions.gen_salt('bf', 10)),
+    NOW() + INTERVAL '10 minutes',
+    NOW()
+  );
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'client_name', v_order.client_name,
+    'quote_number', COALESCE(v_order.quotation_data ->> 'quote_number', 'QTN-' || v_order.order_code)
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.create_quotation_otp(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_quotation_otp(TEXT, TEXT, TEXT) TO service_role;
+
+DROP FUNCTION IF EXISTS public.approve_quotation(TEXT, TEXT, TEXT, TEXT);
 CREATE OR REPLACE FUNCTION public.approve_quotation(
   p_order_code TEXT,
   p_email TEXT,
   p_client_signature TEXT,
-  p_signer_name TEXT
+  p_signer_name TEXT,
+  p_otp_code TEXT DEFAULT ''
 )
 RETURNS TABLE (
   id UUID,
@@ -568,8 +669,13 @@ SET search_path = public
 AS $$
 DECLARE
   v_order public.orders%ROWTYPE;
+  v_otp public.quotation_otps%ROWTYPE;
 BEGIN
   PERFORM public.auto_cancel_expired_quotations();
+
+  IF TRIM(COALESCE(p_otp_code, '')) !~ '^\d{6}$' THEN
+    RAISE EXCEPTION 'Please enter the valid 6-digit OTP sent to your email.';
+  END IF;
 
   SELECT * INTO v_order
   FROM public.orders o
@@ -593,6 +699,40 @@ BEGIN
     RAISE EXCEPTION 'No quotation is available to sign yet.';
   END IF;
 
+  IF v_order.client_signed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'This quotation has already been signed and approved.';
+  END IF;
+
+  -- Verify bcrypt-hashed OTP with expiry & 5-attempt brute-force lockout
+  SELECT * INTO v_otp
+  FROM public.quotation_otps q
+  WHERE q.order_id = v_order.id
+    AND q.used_at IS NULL
+  ORDER BY q.created_at DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No active OTP found. Please request a verification OTP first.';
+  END IF;
+
+  IF v_otp.expires_at < NOW() THEN
+    UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+    RAISE EXCEPTION 'OTP expired after 10 minutes. Please request a new code.';
+  END IF;
+
+  IF v_otp.attempts >= 5 THEN
+    UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+    RAISE EXCEPTION 'Too many wrong attempts. Please request a new OTP.';
+  END IF;
+
+  IF extensions.crypt(TRIM(p_otp_code), v_otp.otp_hash) <> v_otp.otp_hash THEN
+    UPDATE public.quotation_otps SET attempts = attempts + 1 WHERE id = v_otp.id;
+    RAISE EXCEPTION 'Incorrect OTP code. Please check your email and try again.';
+  END IF;
+
+  -- Mark OTP consumed (single-use)
+  UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+
   UPDATE public.orders o
   SET
     status = 'Approved',
@@ -600,12 +740,13 @@ BEGIN
     quotation_data = COALESCE(o.quotation_data, '{}'::jsonb) || jsonb_build_object(
       'client_signature', p_client_signature,
       'client_signer_name', TRIM(p_signer_name),
-      'client_signed_at', NOW()
+      'client_signed_at', NOW(),
+      'otp_verified', TRUE
     ),
     status_history = COALESCE(o.status_history, '[]'::jsonb) || jsonb_build_array(
       jsonb_build_object(
         'status', 'Approved',
-        'note', 'Quotation digitally signed and confirmed by ' || TRIM(p_signer_name),
+        'note', 'Quotation OTP-verified, digitally signed and confirmed by ' || TRIM(p_signer_name),
         'timestamp', NOW()
       )
     ),
@@ -618,7 +759,7 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.approve_quotation(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.approve_quotation(TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 
 -- Enable Realtime on orders and contact_messages (idempotent)
 DO $$
