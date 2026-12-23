@@ -22,11 +22,15 @@ export function BrandMark({ compact = false }) {
 
   if (activeLogo) {
     return (
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center">
         <img
           src={activeLogo}
           alt={settings?.site_name || 'Brand logo'}
-          className="h-8 w-auto max-w-[155px] object-contain"
+          className={
+            compact
+              ? 'h-9 w-auto max-w-[160px] object-contain object-left'
+              : 'h-10 sm:h-11 lg:h-12 w-auto max-w-[185px] sm:max-w-[220px] lg:max-w-[250px] object-contain object-left'
+          }
         />
       </div>
     );
