@@ -761,6 +761,72 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.approve_quotation(TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 
+-- ============================================================================
+-- 5.2 ADMIN USER ROLE MANAGEMENT RPC (Prevents self-demotion & last-admin lockout)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.admin_set_user_role(
+  p_user_id UUID,
+  p_role TEXT
+)
+RETURNS TABLE (
+  id UUID,
+  email TEXT,
+  full_name TEXT,
+  role TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_role TEXT := LOWER(TRIM(COALESCE(p_role, '')));
+  v_target public.user_profiles%ROWTYPE;
+  v_admin_count INTEGER;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Forbidden: Admin access required.';
+  END IF;
+
+  IF v_clean_role NOT IN ('client', 'admin') THEN
+    RAISE EXCEPTION 'Invalid role. Allowed values: client, admin.';
+  END IF;
+
+  SELECT * INTO v_target
+  FROM public.user_profiles up
+  WHERE up.id = p_user_id
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'User profile not found.';
+  END IF;
+
+  IF v_target.id = auth.uid() AND v_clean_role <> 'admin' THEN
+    RAISE EXCEPTION 'You cannot remove your own admin role.';
+  END IF;
+
+  IF v_target.role = 'admin' AND v_clean_role = 'client' THEN
+    SELECT COUNT(*) INTO v_admin_count
+    FROM public.user_profiles up
+    WHERE up.role = 'admin';
+    IF v_admin_count <= 1 THEN
+      RAISE EXCEPTION 'Cannot demote the last remaining admin.';
+    END IF;
+  END IF;
+
+  UPDATE public.user_profiles up
+  SET role = v_clean_role
+  WHERE up.id = p_user_id
+  RETURNING up.id, up.email, up.full_name, up.role
+  INTO id, email, full_name, role;
+
+  RETURN NEXT;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.admin_set_user_role(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_user_role(UUID, TEXT) TO authenticated;
+
 -- Enable Realtime on orders and contact_messages (idempotent)
 DO $$
 BEGIN

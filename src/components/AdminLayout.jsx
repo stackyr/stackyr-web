@@ -9,6 +9,7 @@ import {
   MessageSquareCode,
   ClipboardList,
   Inbox,
+  Users,
   ExternalLink,
   LogOut,
   Sun,
@@ -24,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/orders', label: 'Orders & Leads', icon: ClipboardList },
+  { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/messages', label: 'Messages', icon: Inbox },
   { to: '/admin/settings', label: 'Branding & SEO', icon: Settings },
   { to: '/admin/services', label: 'Services', icon: Briefcase },
