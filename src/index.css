@@ -304,8 +304,8 @@ body {
     position: absolute;
     left: 0;
     right: 0;
-    top: -12px;
-    height: 135%;
+    top: 0;
+    height: 120%;
     background: linear-gradient(180deg, var(--bg) 0%, transparent 100%);
     pointer-events: none;
     z-index: 0;

@@ -125,7 +125,7 @@ export function Navbar() {
       <div className="fixed top-0 left-0 right-0 z-40">
         {/* Stacked Full-Width Top Banners (Admin Mode / Broadcast Announcement / Public Coupon) */}
         {hasAnyBanner && (
-          <div ref={bannerStackRef} className="w-full flex flex-col">
+          <div ref={bannerStackRef} className="relative z-20 w-full flex flex-col">
             {showAdminModeBar && (
               <div className="bg-[#ff5a00] text-[#140800] px-4 py-1.5 text-[12px] sm:text-[12.5px] font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 shadow-sm">
                 <span className="inline-flex items-center gap-1.5">
