@@ -302,8 +302,8 @@ export function AdminServices() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-300/50 dark:border-white/10">
-            <div className="flex items-center gap-6">
+          <div className="sticky bottom-3 z-30 -mx-2 sm:-mx-3 px-4 py-3 rounded-2xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--line)] shadow-[0_18px_45px_-14px_rgba(0,0,0,0.65)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={editing.is_active} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} className="w-4 h-4 rounded accent-orange-500" />
                 <span className="font-label text-label-md">Active (Visible)</span>
@@ -314,13 +314,13 @@ export function AdminServices() {
               </label>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setEditing(null)} className="cut-badge btn-glass px-5 py-2.5 font-label text-label-md cursor-pointer">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button type="button" onClick={() => setEditing(null)} className="cut-badge btn-glass flex-1 sm:flex-none px-5 py-2.5 font-label text-label-md cursor-pointer">
                 Cancel
               </button>
-              <button type="submit" disabled={saving} className="cut-btn btn-liquid inline-flex items-center gap-2 px-6 py-2.5 font-label text-label-md cursor-pointer">
+              <button type="submit" disabled={saving} className="cut-btn btn-liquid flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-6 py-2.5 font-label text-label-md cursor-pointer disabled:opacity-60">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>Save Service</span>
+                <span>{saving ? 'Saving...' : 'Save Service'}</span>
               </button>
             </div>
           </div>

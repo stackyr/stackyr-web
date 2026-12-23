@@ -249,7 +249,7 @@ export function AdminSettings() {
   };
 
   return (
-    <form onSubmit={handleSave} className="flex flex-col gap-6 pb-12">
+    <form onSubmit={handleSave} className="flex flex-col gap-6 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-white">
@@ -259,15 +259,6 @@ export function AdminSettings() {
             Every logo, title, accent color, and notification address updates across the live site immediately.
           </p>
         </div>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="cut-btn btn-liquid inline-flex items-center gap-2 px-6 py-3 font-label text-label-lg disabled:opacity-60 cursor-pointer"
-        >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>Save All Changes</span>
-        </button>
       </div>
 
       {toast && (
@@ -1007,6 +998,21 @@ export function AdminSettings() {
           ))}
         </div>
       </WaterCard>
+
+      {/* Sticky Bottom Save Action Bar */}
+      <div className="sticky bottom-3 z-30 rounded-2xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--line)] shadow-[0_18px_45px_-14px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[12.5px] sm:text-[13px] text-[var(--muted)]">
+          Changes apply live across the entire website once saved.
+        </span>
+        <button
+          type="submit"
+          disabled={saving}
+          className="cut-btn btn-liquid w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 font-label text-label-md disabled:opacity-60 cursor-pointer shrink-0"
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          <span>{saving ? 'Saving...' : 'Save All Changes'}</span>
+        </button>
+      </div>
     </form>
   );
 }

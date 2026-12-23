@@ -351,15 +351,15 @@ export function AdminPages() {
             </>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-200 dark:border-white/10">
+          <div className="sticky bottom-3 z-30 -mx-2 sm:-mx-3 px-4 py-3 rounded-2xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--line)] shadow-[0_18px_45px_-14px_rgba(0,0,0,0.65)] flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input type="checkbox" checked={form.is_published} onChange={(e) => setForm({ ...form, is_published: e.target.checked })} className="w-4 h-4 rounded accent-orange-500" />
               <span className="font-label text-label-md">Published</span>
             </label>
 
-            <button type="submit" disabled={saving} className="cut-btn btn-liquid inline-flex items-center gap-2 px-6 py-2.5 font-label text-label-md cursor-pointer">
+            <button type="submit" disabled={saving} className="cut-btn btn-liquid w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 font-label text-label-md cursor-pointer disabled:opacity-60">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>Save Page</span>
+              <span>{saving ? 'Saving...' : 'Save Page'}</span>
             </button>
           </div>
         </WaterCard>
