@@ -542,9 +542,10 @@ export function AdminCoupons() {
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              className="relative z-10 w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-[26px] bg-[var(--card)] border border-[var(--line)] p-5 sm:p-6 flex flex-col gap-4"
+              className="relative z-10 w-full max-w-xl max-h-[90dvh] rounded-[26px] bg-[var(--card)] border border-[var(--line)] overflow-hidden flex flex-col shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)]"
             >
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+              {/* Pinned Modal Header */}
+              <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-[var(--line)] bg-[var(--card)]">
                 <h2 className="font-serif text-[24px] text-[var(--text)]">
                   {form.id ? `Edit ${form.code}` : 'Create Coupon'}
                 </h2>
@@ -557,6 +558,9 @@ export function AdminCoupons() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {/* Scrollable Body (contained cleanly inside header & footer) */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 flex flex-col gap-4">
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <label className="flex flex-col gap-1.5">
@@ -737,8 +741,10 @@ export function AdminCoupons() {
                   <span>Active (ready to redeem)</span>
                 </label>
               </div>
+              </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              {/* Pinned Modal Footer */}
+              <div className="shrink-0 grid grid-cols-2 gap-2.5 px-5 sm:px-6 py-4 border-t border-[var(--line)] bg-[var(--card)]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
