@@ -40,6 +40,8 @@ export function AdminSettings() {
     social_links: [],
     banner_text: '',
     banner_active: false,
+    banner_style: 'info',
+    banner_link: '',
     footer_text: '',
     default_signatory_name: '',
     default_signatory_role: 'Authorized Signatory',
@@ -77,6 +79,8 @@ export function AdminSettings() {
         social_links: Array.isArray(settings.social_links) ? settings.social_links : [],
         banner_text: settings.banner_text || '',
         banner_active: Boolean(settings.banner_active),
+        banner_style: settings.banner_style || 'info',
+        banner_link: settings.banner_link || '',
         footer_text: settings.footer_text || '',
         default_signatory_name: settings.default_signatory_name || '',
         default_signatory_role: settings.default_signatory_role || 'Authorized Signatory',
@@ -151,7 +155,9 @@ export function AdminSettings() {
         (error.message?.includes('site_mode') ||
           error.message?.includes('maintenance_') ||
           error.message?.includes('launch_at') ||
-          error.message?.includes('notify_enabled'))
+          error.message?.includes('notify_enabled') ||
+          error.message?.includes('banner_style') ||
+          error.message?.includes('banner_link'))
       ) {
         const {
           site_mode: _sm,
@@ -159,6 +165,8 @@ export function AdminSettings() {
           maintenance_message: _mm,
           launch_at: _la,
           notify_enabled: _ne,
+          banner_style: _bs,
+          banner_link: _bl,
           ...withoutMode
         } = payload;
         const retryMode = await supabase
@@ -630,28 +638,112 @@ export function AdminSettings() {
       </WaterCard>
 
       {/* Banner, Footer & Social Links */}
-      <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
-        <h2 className="font-headline text-title-lg">Announcement Banner, Footer &amp; Social Links</h2>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-[22px] bg-white/60 dark:bg-white/[0.04] border border-white/75 dark:border-white/10">
-          <div className="flex-1">
-            <p className="font-label text-label-md">Announcement Banner</p>
-            <input
-              type="text"
-              value={form.banner_text}
-              onChange={(e) => setForm({ ...form, banner_text: e.target.value })}
-              placeholder="Top announcement text..."
-              className="glass-input mt-2 w-full px-4 py-2"
-            />
+      <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline text-title-lg">Global Broadcast Banner &amp; Message Templates</h2>
+            <p className="text-[13px] text-[var(--muted)] mt-0.5">
+              Show an important announcement across the entire website — maintenance schedules, updates, or coupon promos.
+            </p>
           </div>
-          <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0">
+          <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0 px-3.5 py-1.5 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]">
             <input
               type="checkbox"
               checked={form.banner_active}
               onChange={(e) => setForm({ ...form, banner_active: e.target.checked })}
-              className="w-5 h-5 rounded accent-orange-500"
+              className="w-4 h-4 rounded accent-orange-500"
             />
-            <span className="font-label text-label-md">Show Banner</span>
+            <span className="font-label text-label-sm">
+              {form.banner_active ? 'Banner ON' : 'Banner OFF'}
+            </span>
+          </label>
+        </div>
+
+        {/* One-Click Message Templates */}
+        <div className="flex flex-col gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
+            One-Click Templates
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {[
+              {
+                label: 'Scheduled Maintenance',
+                style: 'maintenance',
+                text: 'Scheduled maintenance tonight from 2:00 AM – 3:00 AM IST. Brief downtime expected — thanks for your patience!',
+                link: '',
+              },
+              {
+                label: 'Service Update',
+                style: 'service_update',
+                text: 'Major update live! Faster project scoping, live quotation signatures, and real-time order tracking are now active.',
+                link: '/services',
+              },
+              {
+                label: 'Coupon Promo',
+                style: 'promo',
+                text: 'Limited-time offer! Use code WELCOME15 at checkout for 15% off your next website or app build.',
+                link: '/order?coupon=WELCOME15',
+              },
+              {
+                label: 'Bookings Open',
+                style: 'info',
+                text: 'Now booking new sprint slots — scope your build in 2 minutes and lock in a confirmed quote.',
+                link: '/order',
+              },
+            ].map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    banner_text: tpl.text,
+                    banner_style: tpl.style,
+                    banner_link: tpl.link,
+                    banner_active: true,
+                  }))
+                }
+                className="px-3.5 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12.5px] font-medium text-[var(--text)] hover:border-[#ff5a00]/60 hover:text-[#ff8a3d] cursor-pointer transition-colors"
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 p-4 rounded-[22px] bg-white/60 dark:bg-white/[0.04] border border-white/75 dark:border-white/10">
+          <label className="md:col-span-6 flex flex-col gap-1.5">
+            <span className="font-label text-label-sm">Banner Message</span>
+            <input
+              type="text"
+              value={form.banner_text}
+              onChange={(e) => setForm({ ...form, banner_text: e.target.value })}
+              placeholder="Write your global announcement..."
+              className="glass-input w-full px-4 py-2.5"
+            />
+          </label>
+          <label className="md:col-span-3 flex flex-col gap-1.5">
+            <span className="font-label text-label-sm">Banner Style</span>
+            <select
+              value={form.banner_style}
+              onChange={(e) => setForm({ ...form, banner_style: e.target.value })}
+              className="glass-input w-full px-3.5 py-2.5"
+            >
+              <option value="info">Announcement (Dark)</option>
+              <option value="maintenance">Maintenance (Amber)</option>
+              <option value="promo">Coupon / Promo (Orange)</option>
+              <option value="service_update">Service Update (Emerald)</option>
+            </select>
+          </label>
+          <label className="md:col-span-3 flex flex-col gap-1.5">
+            <span className="font-label text-label-sm">Optional Link</span>
+            <input
+              type="text"
+              value={form.banner_link}
+              onChange={(e) => setForm({ ...form, banner_link: e.target.value })}
+              placeholder="/order or https://..."
+              className="glass-input w-full px-3.5 py-2.5"
+            />
           </label>
         </div>
 

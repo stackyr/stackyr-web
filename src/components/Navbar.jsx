@@ -1,19 +1,41 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Sun,
   Moon,
   Shield,
+  ShieldCheck,
+  Settings,
   Package,
   LogIn,
   LogOut,
   ChevronDown,
+  Tag,
+  Wrench,
+  Megaphone,
+  Sparkles,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { sanitizeSafeUrl } from '../lib/validation';
 import { BrandMark } from './BrandMark';
+
+const BANNER_STYLE_CLASSES = {
+  info: 'bg-[#1a1613] text-[#fff3e6] border-b border-[#ff5a00]/30',
+  maintenance: 'bg-amber-500 text-[#140800]',
+  promo: 'bg-gradient-to-r from-[#ff5a00] via-[#ff7a24] to-[#ff5a00] text-[#140800]',
+  service_update: 'bg-emerald-500 text-[#051a11]',
+};
+
+const BANNER_ICONS = {
+  info: Megaphone,
+  maintenance: Wrench,
+  promo: Tag,
+  service_update: Sparkles,
+};
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -39,14 +61,42 @@ export function SlidingArrow() {
 }
 
 export function Navbar() {
-  const { settings } = useSiteConfig();
+  const { settings, bannerCoupon } = useSiteConfig();
   const { theme, toggleTheme } = useTheme();
   const { user, profile, isAdmin, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const closeTimer = useRef(null);
+  const bannerStackRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const siteMode = settings?.site_mode || 'live';
+  const showAdminModeBar = isAdmin && (siteMode === 'coming_soon' || siteMode === 'maintenance');
+  const showAnnouncementBar = Boolean(settings?.banner_active && settings?.banner_text?.trim());
+  const showCouponBar = Boolean(
+    bannerCoupon?.code &&
+      !(showAnnouncementBar && settings.banner_text.toUpperCase().includes(bannerCoupon.code.toUpperCase()))
+  );
+  const hasAnyBanner = showAdminModeBar || showAnnouncementBar || showCouponBar;
+
+  // Dynamically expose active top banner stack height so hero & main layout always keep clean breathing room
+  useEffect(() => {
+    const updateHeight = () => {
+      const h = hasAnyBanner && bannerStackRef.current ? bannerStackRef.current.offsetHeight : 0;
+      document.documentElement.style.setProperty('--top-banner-h', `${h}px`);
+    };
+    updateHeight();
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      window.removeEventListener('resize', updateHeight);
+      document.documentElement.style.setProperty('--top-banner-h', '0px');
+    };
+  }, [hasAnyBanner, showAdminModeBar, showAnnouncementBar, showCouponBar, settings?.banner_text, bannerCoupon?.code]);
+
+  const bannerStyleKey = settings?.banner_style || 'info';
+  const BannerIcon = BANNER_ICONS[bannerStyleKey] || Megaphone;
+  const safeBannerLink = settings?.banner_link ? sanitizeSafeUrl(settings.banner_link) : '';
 
   const openAccount = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -72,19 +122,93 @@ export function Navbar() {
 
   return (
     <>
-      {settings?.banner_active && settings?.banner_text && (
-        <div className="relative z-40 bg-[#ff5a00] text-[#140800] text-center px-4 py-1.5 text-[13px] font-semibold">
-          <div className="peelo-container truncate">{settings.banner_text}</div>
-        </div>
-      )}
+      <div className="fixed top-0 left-0 right-0 z-40">
+        {/* Stacked Full-Width Top Banners (Admin Mode / Broadcast Announcement / Public Coupon) */}
+        {hasAnyBanner && (
+          <div ref={bannerStackRef} className="w-full flex flex-col">
+            {showAdminModeBar && (
+              <div className="bg-[#ff5a00] text-[#140800] px-4 py-1.5 text-[12px] sm:text-[12.5px] font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 shadow-sm">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {siteMode === 'maintenance' ? 'Maintenance Mode' : 'Coming Soon Mode'} is ON — Only admins see the live site.
+                  </span>
+                </span>
+                <Link
+                  to="/admin/settings"
+                  className="inline-flex items-center gap-1 underline underline-offset-2 hover:opacity-80"
+                >
+                  <Settings className="w-3 h-3" />
+                  <span>Change Mode</span>
+                </Link>
+              </div>
+            )}
 
-      <nav
-        aria-label="Primary Navigation"
-        className={`peelo-nav fixed left-0 right-0 z-30 transition-colors duration-200 ${
-          settings?.banner_active && settings?.banner_text ? 'top-8' : 'top-0'
-        } ${mobileOpen ? 'peelo-nav-open' : ''}`}
-      >
-        <div className="peelo-container relative z-[1] h-[82px] lg:h-[90px] flex items-center justify-between gap-5">
+            {showAnnouncementBar && (
+              <div
+                className={`px-4 py-1.5 text-[12.5px] sm:text-[13px] font-medium flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-center ${
+                  BANNER_STYLE_CLASSES[bannerStyleKey] || BANNER_STYLE_CLASSES.info
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <BannerIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="break-words">{settings.banner_text}</span>
+                </span>
+                {safeBannerLink && (
+                  safeBannerLink.startsWith('/') ? (
+                    <Link
+                      to={safeBannerLink}
+                      className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                    >
+                      <span>View</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </Link>
+                  ) : (
+                    <a
+                      href={safeBannerLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                    >
+                      <span>View</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </a>
+                  )
+                )}
+              </div>
+            )}
+
+            {showCouponBar && (
+              <Link
+                to={`/order?coupon=${encodeURIComponent(bannerCoupon.code)}`}
+                className="bg-[#1a1410] border-b border-[#ff5a00]/35 text-[#fff3e6] px-4 py-1.5 text-[12px] sm:text-[12.5px] font-medium flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 hover:bg-[#241b15] transition-colors"
+              >
+                <Tag className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0" />
+                <span>
+                  {bannerCoupon.title || 'Special Offer'}:{' '}
+                  <strong className="text-[#ff8a3d]">
+                    {bannerCoupon.discount_type === 'percent'
+                      ? `${Number(bannerCoupon.discount_value)}% OFF`
+                      : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                  </strong>{' '}
+                  with code
+                </span>
+                <span className="font-mono font-bold text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00] text-[#140800]">
+                  {bannerCoupon.code}
+                </span>
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Navbar always gets clean breathing room BELOW any active banner */}
+        <nav
+          aria-label="Primary Navigation"
+          className={`peelo-nav relative w-full transition-colors duration-200 ${
+            hasAnyBanner ? 'pt-2 sm:pt-2.5' : ''
+          } ${mobileOpen ? 'peelo-nav-open' : ''}`}
+        >
+          <div className="peelo-container relative z-[1] h-[76px] lg:h-[86px] flex items-center justify-between gap-5">
           {/* LEFT: Brand */}
           <Link
             to="/"
@@ -346,7 +470,8 @@ export function Navbar() {
             </motion.div>
           )}
         </AnimatePresence>
-      </nav>
+        </nav>
+      </div>
     </>
   );
 }

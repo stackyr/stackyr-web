@@ -495,7 +495,10 @@ export function HomePage() {
   return (
     <div className="flex flex-col">
       {/* ================= HERO (Peelo Exact Composition — Upgraded Mobile Layout) ================= */}
-      <section className="relative min-h-[100svh] flex items-center justify-center pt-[104px] sm:pt-[175px] pb-[64px] sm:pb-[115px] overflow-hidden">
+      <section
+        className="relative min-h-[100svh] flex items-center justify-center pb-[64px] sm:pb-[115px] overflow-hidden"
+        style={{ paddingTop: 'calc(clamp(108px, 14vw, 175px) + var(--top-banner-h, 0px))' }}
+      >
         <div className="peelo-hero-glow" aria-hidden="true" />
 
         <div className="peelo-container relative flex flex-col items-center text-center gap-4 sm:gap-6">

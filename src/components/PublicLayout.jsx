@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
+import { WelcomeCouponPopup } from './WelcomeCouponPopup';
 import { useSiteConfig } from '../context/SiteConfigContext';
 
 export function PublicLayout({ children }) {
@@ -39,10 +40,14 @@ export function PublicLayout({ children }) {
         </div>
       )}
 
-      <main className={`relative z-10 flex-1 ${isHome ? '' : 'pt-[88px] sm:pt-[96px]'}`}>
+      <main
+        className={`relative z-10 flex-1 ${isHome ? '' : 'pb-0'}`}
+        style={isHome ? undefined : { paddingTop: 'calc(96px + var(--top-banner-h, 0px))' }}
+      >
         {children}
       </main>
       <Footer />
+      <WelcomeCouponPopup />
     </div>
   );
 }

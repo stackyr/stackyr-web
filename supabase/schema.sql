@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   social_links JSONB NOT NULL DEFAULT '[{"label":"X / Twitter","url":"https://x.com"},{"label":"LinkedIn","url":"https://linkedin.com"},{"label":"GitHub","url":"https://github.com"}]'::jsonb,
   banner_text TEXT DEFAULT 'Now booking Q1/Q2 2026 product sprints — get a confirmed quote in 4 hours.',
   banner_active BOOLEAN NOT NULL DEFAULT FALSE,
+  banner_style TEXT DEFAULT 'info',
+  banner_link TEXT DEFAULT '',
   footer_text TEXT NOT NULL DEFAULT '© 2026 STACKYR Web. All rights reserved.',
   default_signatory_name TEXT DEFAULT '',
   default_signatory_role TEXT DEFAULT 'Authorized Signatory',
@@ -73,6 +75,35 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS maintenance_title TEXT
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS maintenance_message TEXT DEFAULT '';
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS launch_at TIMESTAMPTZ NULL;
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS notify_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Safe migration for Announcement Banner style & link
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS banner_style TEXT DEFAULT 'info';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS banner_link TEXT DEFAULT '';
+
+-- Safe migration for Coupon tracking on orders
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS coupon_code TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS discount_amount NUMERIC DEFAULT 0;
+
+-- 1.8 Coupons & Discount Codes (Public + Secret)
+CREATE TABLE IF NOT EXISTS public.coupons (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT DEFAULT '',
+  discount_type TEXT NOT NULL DEFAULT 'percent' CHECK (discount_type IN ('percent', 'fixed')),
+  discount_value NUMERIC NOT NULL DEFAULT 10 CHECK (discount_value > 0),
+  min_order_amount NUMERIC NOT NULL DEFAULT 0 CHECK (min_order_amount >= 0),
+  max_discount NUMERIC NULL,
+  visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'secret')),
+  show_in_banner BOOLEAN NOT NULL DEFAULT FALSE,
+  show_in_popup BOOLEAN NOT NULL DEFAULT FALSE,
+  max_uses INTEGER NULL,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- 1.3 Services
 CREATE TABLE IF NOT EXISTS public.services (
@@ -322,6 +353,7 @@ ALTER TABLE public.site_pages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.form_steps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
 
 -- user_profiles
 DROP POLICY IF EXISTS "Users read own profile" ON public.user_profiles;
@@ -456,6 +488,7 @@ GRANT SELECT ON public.site_settings TO anon;
 GRANT SELECT ON public.services TO anon;
 GRANT SELECT ON public.site_pages TO anon;
 GRANT SELECT ON public.form_steps TO anon;
+GRANT SELECT ON public.coupons TO anon;
 REVOKE INSERT ON public.orders FROM anon;
 GRANT INSERT ON public.contact_messages TO anon;
 
@@ -467,6 +500,7 @@ GRANT ALL ON public.form_steps TO authenticated;
 GRANT ALL ON public.orders TO authenticated;
 GRANT ALL ON public.contact_messages TO authenticated;
 GRANT ALL ON public.user_profiles TO authenticated;
+GRANT ALL ON public.coupons TO authenticated;
 
 -- ============================================================================
 -- 5. SAFE PUBLIC TRACKING, QUOTATION APPROVAL & 7-DAY AUTO-CANCEL RPCS
@@ -838,6 +872,121 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.admin_set_user_role(UUID, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_set_user_role(UUID, TEXT) TO authenticated;
+
+-- coupons (secret coupons are NEVER exposed via public SELECT — validated only via RPC)
+DROP POLICY IF EXISTS "Public read active public coupons" ON public.coupons;
+CREATE POLICY "Public read active public coupons"
+ON public.coupons FOR SELECT
+TO anon, authenticated
+USING (
+  (is_active = TRUE AND visibility = 'public' AND (expires_at IS NULL OR expires_at > NOW()))
+  OR public.is_admin()
+);
+
+DROP POLICY IF EXISTS "Admin manage coupons" ON public.coupons;
+CREATE POLICY "Admin manage coupons"
+ON public.coupons FOR ALL
+TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
+
+-- Server-side coupon validator (works for BOTH public & secret codes without exposing secret list)
+CREATE OR REPLACE FUNCTION public.validate_coupon(
+  p_code TEXT,
+  p_order_amount NUMERIC DEFAULT 0
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_code TEXT := UPPER(TRIM(COALESCE(p_code, '')));
+  v_coupon public.coupons%ROWTYPE;
+  v_amount NUMERIC := GREATEST(0, COALESCE(p_order_amount, 0));
+  v_discount NUMERIC := 0;
+BEGIN
+  IF v_code = '' THEN
+    RETURN jsonb_build_object('valid', false, 'message', 'Please enter a coupon code.');
+  END IF;
+
+  SELECT * INTO v_coupon
+  FROM public.coupons c
+  WHERE UPPER(TRIM(c.code)) = v_code
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('valid', false, 'message', 'Invalid coupon code.');
+  END IF;
+
+  IF NOT v_coupon.is_active THEN
+    RETURN jsonb_build_object('valid', false, 'message', 'This coupon is currently paused.');
+  END IF;
+
+  IF v_coupon.expires_at IS NOT NULL AND v_coupon.expires_at < NOW() THEN
+    RETURN jsonb_build_object('valid', false, 'message', 'This coupon has expired.');
+  END IF;
+
+  IF v_coupon.max_uses IS NOT NULL AND v_coupon.used_count >= v_coupon.max_uses THEN
+    RETURN jsonb_build_object('valid', false, 'message', 'This coupon has reached its usage limit.');
+  END IF;
+
+  IF v_amount > 0 AND v_amount < v_coupon.min_order_amount THEN
+    RETURN jsonb_build_object(
+      'valid', false,
+      'message', 'Minimum order of $' || TO_CHAR(v_coupon.min_order_amount, 'FM999,999,990') || ' required for this code.'
+    );
+  END IF;
+
+  IF v_coupon.discount_type = 'percent' THEN
+    v_discount := ROUND((v_amount * v_coupon.discount_value / 100.0)::numeric, 2);
+    IF v_coupon.max_discount IS NOT NULL AND v_discount > v_coupon.max_discount THEN
+      v_discount := v_coupon.max_discount;
+    END IF;
+  ELSE
+    v_discount := v_coupon.discount_value;
+  END IF;
+
+  IF v_amount > 0 AND v_discount > v_amount THEN
+    v_discount := v_amount;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'valid', true,
+    'code', v_coupon.code,
+    'title', v_coupon.title,
+    'description', v_coupon.description,
+    'discount_type', v_coupon.discount_type,
+    'discount_value', v_coupon.discount_value,
+    'max_discount', v_coupon.max_discount,
+    'min_order_amount', v_coupon.min_order_amount,
+    'discount_amount', v_discount,
+    'final_amount', GREATEST(0, v_amount - v_discount),
+    'message', 'Coupon ' || v_coupon.code || ' applied!'
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.validate_coupon(TEXT, NUMERIC) TO anon, authenticated;
+
+-- Increment coupon usage count on order creation
+CREATE OR REPLACE FUNCTION public.redeem_coupon(p_code TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.coupons
+  SET used_count = used_count + 1,
+      updated_at = NOW()
+  WHERE UPPER(TRIM(code)) = UPPER(TRIM(COALESCE(p_code, '')))
+    AND is_active = TRUE
+    AND (max_uses IS NULL OR used_count < max_uses);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.redeem_coupon(TEXT) TO authenticated;
 
 -- Enable Realtime on orders and contact_messages (idempotent)
 DO $$

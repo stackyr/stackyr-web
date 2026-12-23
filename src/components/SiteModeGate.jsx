@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ShieldCheck, Settings } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useAuth } from '../context/AuthContext';
@@ -8,9 +8,11 @@ import { ComingSoonPage } from '../pages/ComingSoonPage';
 export function SiteModeGate({ children }) {
   const { settings, loading: configLoading } = useSiteConfig();
   const { isAdmin, loading: authLoading } = useAuth();
+  const { pathname } = useLocation();
 
   const siteMode = settings?.site_mode || 'live';
   const isRestricted = siteMode === 'coming_soon' || siteMode === 'maintenance';
+  const isStandalonePage = pathname.startsWith('/order');
 
   // Wait briefly on initial load when checking mode to avoid flashing the live site
   if (configLoading && !settings) {
@@ -26,8 +28,9 @@ export function SiteModeGate({ children }) {
     return <div className="min-h-screen bg-[var(--bg)]" />;
   }
 
-  // Authenticated admins can always preview the live site with a subtle top ribbon
+  // Authenticated admins can preview the live site; Navbar renders the top ribbon on public pages
   if (isAdmin) {
+    if (!isStandalonePage) return children;
     return (
       <>
         <div className="sticky top-0 z-50 bg-[#ff5a00] text-[#140800] px-4 py-1.5 text-[12.5px] font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-1 shadow-md">

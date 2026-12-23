@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Loader2,
   Trash2,
+  Tag,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useAuth } from '../context/AuthContext';
@@ -37,12 +38,13 @@ function generateOrderCode() {
 }
 
 export function OrderStudioPage() {
-  const { settings, services, formSteps, loading: configLoading } = useSiteConfig();
+  const { settings, services, formSteps, publicCoupons, loading: configLoading } = useSiteConfig();
   const { user, profile } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselectedSlug = searchParams.get('service');
+  const preselectedCoupon = searchParams.get('coupon');
 
   const [answers, setAnswers] = useState(() => {
     try {
@@ -58,6 +60,11 @@ export function OrderStudioPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedOrder, setSubmittedOrder] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const [couponInput, setCouponInput] = useState(() => (preselectedCoupon || '').toUpperCase());
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponErr, setCouponErr] = useState('');
 
   useEffect(() => {
     if (!preselectedSlug) return;
@@ -143,21 +150,88 @@ export function OrderStudioPage() {
       }
     });
 
-    const targetBudget = answers.budget_amount
-      ? `$${Number(answers.budget_amount).toLocaleString()}`
-      : base > 0
-      ? `$${base.toLocaleString()}`
-      : 'Calibrating...';
+    const numericBase = Number(answers.budget_amount) || base || 0;
+    const discountAmount = appliedCoupon
+      ? appliedCoupon.discount_type === 'percent'
+        ? Math.min(
+            numericBase,
+            appliedCoupon.max_discount !== null && appliedCoupon.max_discount !== undefined
+              ? Math.min(
+                  Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100),
+                  Number(appliedCoupon.max_discount)
+                )
+              : Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100)
+          )
+        : Math.min(numericBase, Number(appliedCoupon.discount_value) || 0)
+      : 0;
+    const finalTotal = Math.max(0, numericBase - discountAmount);
+
+    const targetBudget =
+      numericBase > 0 ? `$${numericBase.toLocaleString()}` : 'Calibrating...';
 
     return {
       serviceTitle: serviceTitle || 'Not selected yet',
       estimatedBase: base,
+      numericBase,
+      discountAmount,
+      finalTotal,
       displayBudget: targetBudget,
+      displayFinal: numericBase > 0 ? `$${finalTotal.toLocaleString()}` : 'Calibrating...',
       features: Array.isArray(answers.core_features) ? answers.core_features : [],
       designVibe: answers.design_vibe || '—',
       timeline: answers.timeline || '2–4 Weeks',
     };
-  }, [answers, formSteps, services]);
+  }, [answers, formSteps, services, appliedCoupon]);
+
+  const applyCoupon = async (overrideCode) => {
+    const code = String(overrideCode !== undefined ? overrideCode : couponInput)
+      .trim()
+      .toUpperCase();
+    if (!code) {
+      setCouponErr('Please enter a coupon code.');
+      return;
+    }
+    if (!supabase) {
+      setCouponErr('Supabase is not configured yet.');
+      return;
+    }
+    setCouponBusy(true);
+    setCouponErr('');
+    try {
+      const orderAmt = estimateSummary.numericBase || 0;
+      const { data, error } = await supabase.rpc('validate_coupon', {
+        p_code: code,
+        p_order_amount: orderAmt,
+      });
+      if (error) {
+        throw error;
+      }
+      if (!data?.valid) {
+        setAppliedCoupon(null);
+        setCouponErr(data?.message || 'Invalid coupon code.');
+        notify.error(data?.message || 'Invalid coupon code.');
+        return;
+      }
+      setAppliedCoupon(data);
+      setCouponInput(data.code);
+      notify.success(`Coupon ${data.code} applied!`);
+    } catch (err) {
+      const msg =
+        err?.code === 'PGRST202' || /could not find the function/i.test(err?.message || '')
+          ? 'Run the coupons SQL migration first to enable coupon validation.'
+          : err?.message || 'Unable to verify coupon right now.';
+      setCouponErr(msg);
+      notify.error(msg);
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!preselectedCoupon || appliedCoupon || configLoading) return;
+    applyCoupon(preselectedCoupon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedCoupon, configLoading]);
 
   const setAnswer = (key, value) => {
     setAnswers((prev) => ({ ...prev, [key]: value }));
@@ -282,22 +356,54 @@ export function OrderStudioPage() {
         client_name: safeAnswers.contact_name,
         client_email: verifiedEmail,
         client_phone: safeAnswers.contact_phone,
-        answers: safeAnswers,
+        answers: {
+          ...safeAnswers,
+          ...(appliedCoupon
+            ? {
+                coupon_code: appliedCoupon.code,
+                discount_amount: estimateSummary.discountAmount,
+                final_estimate: estimateSummary.finalTotal,
+              }
+            : {}),
+        },
         attachments,
-        budget: budgetStr,
+        budget:
+          appliedCoupon && estimateSummary.numericBase > 0
+            ? `$${estimateSummary.finalTotal.toLocaleString()} (${appliedCoupon.code} applied)`
+            : budgetStr,
         timeline: timelineStr,
+        coupon_code: appliedCoupon?.code || '',
+        discount_amount: appliedCoupon ? estimateSummary.discountAmount : 0,
         status: 'Received',
         status_history: [
           {
             status: 'Received',
-            note: 'Project brief logged via AI Order Studio',
+            note: appliedCoupon
+              ? `Project brief logged via AI Order Studio (Coupon ${appliedCoupon.code}: -$${estimateSummary.discountAmount.toLocaleString()})`
+              : 'Project brief logged via AI Order Studio',
             timestamp: new Date().toISOString(),
           },
         ],
       };
 
-      const { error } = await supabase.from('orders').insert(payload);
+      let { error } = await supabase.from('orders').insert(payload);
+      if (
+        error &&
+        (error.message?.includes('coupon_code') || error.message?.includes('discount_amount'))
+      ) {
+        const { coupon_code: _cc, discount_amount: _da, ...legacyPayload } = payload;
+        const retry = await supabase.from('orders').insert(legacyPayload);
+        error = retry.error;
+      }
       if (error) throw error;
+
+      if (appliedCoupon?.code) {
+        try {
+          await supabase.rpc('redeem_coupon', { p_code: appliedCoupon.code });
+        } catch {
+          // Ignore if RPC not migrated yet
+        }
+      }
 
       await invokeSendEmail('order_created', {
         order_code: orderCode,
@@ -757,6 +863,105 @@ export function OrderStudioPage() {
                           </select>
                         </WaterCard>
                       )}
+                      {/* Coupon / Promo Code Panel on the final step (accepts public & secret codes) */}
+                      {currentIdx === visibleSteps.length - 1 && (
+                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-4 mt-4 border-[#ff5a00]/30">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Tag className="w-4 h-4 text-[#ff5a00]" />
+                              <h3 className="font-headline text-title-md text-[var(--text)]">
+                                Have a Coupon Code?
+                              </h3>
+                            </div>
+                            {appliedCoupon && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11.5px] font-semibold">
+                                Applied
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={couponInput}
+                              onChange={(e) => {
+                                setCouponInput(e.target.value.toUpperCase());
+                                if (couponErr) setCouponErr('');
+                              }}
+                              placeholder="Enter promo or secret code"
+                              disabled={Boolean(appliedCoupon)}
+                              className="glass-input flex-1 px-4 py-2.5 font-mono uppercase tracking-wider disabled:opacity-70"
+                            />
+                            {appliedCoupon ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAppliedCoupon(null);
+                                  setCouponInput('');
+                                  setCouponErr('');
+                                }}
+                                className="p-btn px-5 py-2.5 shrink-0"
+                              >
+                                <span>Remove</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={couponBusy || !couponInput.trim()}
+                                onClick={() => applyCoupon()}
+                                className="p-btn p-btn-primary px-6 py-2.5 shrink-0 disabled:opacity-60"
+                              >
+                                {couponBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                                <span>Apply</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {couponErr && (
+                            <p className="text-[12.5px] text-rose-400">{couponErr}</p>
+                          )}
+
+                          {appliedCoupon && (
+                            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-[13px] text-emerald-400 flex flex-wrap items-center justify-between gap-2">
+                              <span>
+                                <strong>{appliedCoupon.code}</strong> applied —{' '}
+                                {appliedCoupon.discount_type === 'percent'
+                                  ? `${Number(appliedCoupon.discount_value)}% off`
+                                  : `$${Number(appliedCoupon.discount_value).toLocaleString()} off`}
+                              </span>
+                              <span className="font-mono font-bold">
+                                -${estimateSummary.discountAmount.toLocaleString()}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Public Offers ONLY — secret coupons are never listed here */}
+                          {publicCoupons.length > 0 && !appliedCoupon && (
+                            <div className="flex flex-col gap-2 pt-1 border-t border-[var(--line)]/60">
+                              <span className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--dim)]">
+                                Available Offers (tap to apply)
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                {publicCoupons.map((c) => (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => applyCoupon(c.code)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-dashed border-[#ff5a00]/50 bg-[#ff5a00]/[0.06] hover:bg-[#ff5a00]/15 text-[12px] cursor-pointer transition-colors"
+                                  >
+                                    <span className="font-mono font-bold text-[#ff8a3d]">{c.code}</span>
+                                    <span className="text-[var(--muted)]">
+                                      {c.discount_type === 'percent'
+                                        ? `${Number(c.discount_value)}% off`
+                                        : `$${Number(c.discount_value).toLocaleString()} off`}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </WaterCard>
+                      )}
                     </motion.div>
                   </AnimatePresence>
                 </>
@@ -821,11 +1026,19 @@ export function OrderStudioPage() {
                   <div className="grid grid-cols-2 gap-3 pt-4 border-t border-zinc-300/50 dark:border-white/10">
                     <div>
                       <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Est. Budget
+                        {appliedCoupon ? 'Est. Total (After Discount)' : 'Est. Budget'}
                       </span>
                       <p className="font-mono text-title-lg font-semibold text-liquid-gradient tabular-nums mt-0.5">
-                        {estimateSummary.displayBudget}
+                        {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
                       </p>
+                      {appliedCoupon && estimateSummary.discountAmount > 0 && (
+                        <p className="font-mono text-[11.5px] text-emerald-400 mt-0.5">
+                          <span className="line-through text-[var(--dim)] mr-1.5">
+                            {estimateSummary.displayBudget}
+                          </span>
+                          -{`$${estimateSummary.discountAmount.toLocaleString()}`} ({appliedCoupon.code})
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

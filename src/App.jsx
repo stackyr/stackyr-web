@@ -26,6 +26,7 @@ import { AdminServices } from './pages/admin/AdminServices';
 import { AdminPages } from './pages/admin/AdminPages';
 import { AdminFormBuilder } from './pages/admin/AdminFormBuilder';
 import { AdminOrders } from './pages/admin/AdminOrders';
+import { AdminCoupons } from './pages/admin/AdminCoupons';
 import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminMessages } from './pages/admin/AdminMessages';
 
@@ -182,6 +183,7 @@ export function App() {
                 <Route path="pages" element={<AdminPages />} />
                 <Route path="form-builder" element={<AdminFormBuilder />} />
                 <Route path="orders" element={<AdminOrders />} />
+                <Route path="coupons" element={<AdminCoupons />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="messages" element={<AdminMessages />} />
               </Route>

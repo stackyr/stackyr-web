@@ -10,6 +10,9 @@ const SiteConfigContext = createContext({
   pages: {},
   pagesList: [],
   formSteps: [],
+  publicCoupons: [],
+  bannerCoupon: null,
+  popupCoupon: null,
   refreshConfig: async () => {},
   getPage: () => null,
 });
@@ -22,6 +25,7 @@ export function SiteConfigProvider({ children }) {
   const [pagesList, setPagesList] = useState([]);
   const [pagesMap, setPagesMap] = useState({});
   const [formSteps, setFormSteps] = useState([]);
+  const [publicCoupons, setPublicCoupons] = useState([]);
 
   const loadConfig = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -54,6 +58,27 @@ export function SiteConfigProvider({ children }) {
       });
       setPagesMap(map);
       setFormSteps(stepsRes.data || []);
+
+      // Fetch active public coupons gracefully (never blocks site if table isn't migrated yet)
+      try {
+        const couponsRes = await supabase
+          .from('coupons')
+          .select('id, code, title, description, discount_type, discount_value, min_order_amount, max_discount, show_in_banner, show_in_popup, expires_at')
+          .eq('is_active', true)
+          .eq('visibility', 'public')
+          .order('created_at', { ascending: false });
+        if (!couponsRes.error) {
+          const now = Date.now();
+          const valid = (couponsRes.data || []).filter(
+            (c) => !c.expires_at || new Date(c.expires_at).getTime() > now
+          );
+          setPublicCoupons(valid);
+        } else {
+          setPublicCoupons([]);
+        }
+      } catch {
+        setPublicCoupons([]);
+      }
     } catch (err) {
       console.error('[SiteConfigContext] Load error:', err);
       setError(err?.message || 'Failed to load site configuration from Supabase.');
@@ -99,6 +124,8 @@ export function SiteConfigProvider({ children }) {
   }, [settings]);
 
   const getPage = useCallback((slug) => pagesMap[slug] || null, [pagesMap]);
+  const bannerCoupon = publicCoupons.find((c) => c.show_in_banner) || null;
+  const popupCoupon = publicCoupons.find((c) => c.show_in_popup) || null;
 
   return (
     <SiteConfigContext.Provider
@@ -111,6 +138,9 @@ export function SiteConfigProvider({ children }) {
         pages: pagesMap,
         pagesList,
         formSteps,
+        publicCoupons,
+        bannerCoupon,
+        popupCoupon,
         refreshConfig: loadConfig,
         getPage,
       }}
