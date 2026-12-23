@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2, Globe, Sparkles, Wrench, Copy, ArrowUpRight } from 'lucide-react';
+import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2, Globe, Sparkles, Wrench, Copy, ArrowUpRight, Palette } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { ALLOWED_IMAGE_TYPES, validateUploadFile } from '../../lib/validation';
-import { BANNER_THEME_LIST, getBannerTheme, extractCouponFromText } from '../../lib/bannerThemes';
+import {
+  BANNER_THEME_LIST,
+  BANNER_PATTERNS,
+  BANNER_ICON_LIST,
+  isCustomBannerStyle,
+  extractCustomBannerConfig,
+  serializeCustomBannerConfig,
+  getBannerTheme,
+  extractCouponFromText,
+} from '../../lib/bannerThemes';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { WaterCard } from '../../components/WaterCard';
@@ -721,14 +730,15 @@ export function AdminSettings() {
         {/* Visual Banner Art Theme Picker */}
         <div className="flex flex-col gap-2">
           <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
-            Banner Art Theme ({BANNER_THEME_LIST.length} Designs)
+            Banner Art Theme ({BANNER_THEME_LIST.length} Presets + Custom)
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
             {BANNER_THEME_LIST.map((themeObj) => {
               const Icon = themeObj.icon;
               const active =
-                form.banner_style === themeObj.key ||
-                (themeObj.key === 'emerald_pulse' && form.banner_style === 'service_update');
+                !isCustomBannerStyle(form.banner_style) &&
+                (form.banner_style === themeObj.key ||
+                  (themeObj.key === 'emerald_pulse' && form.banner_style === 'service_update'));
               return (
                 <button
                   key={themeObj.key}
@@ -753,8 +763,137 @@ export function AdminSettings() {
                 </button>
               );
             })}
+
+            {/* 8th Card: Custom Art & Colors Builder */}
+            {(() => {
+              const customActive = isCustomBannerStyle(form.banner_style);
+              const customPreview = getBannerTheme(
+                customActive ? form.banner_style : serializeCustomBannerConfig({})
+              );
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!customActive) {
+                      setForm((prev) => ({
+                        ...prev,
+                        banner_style: serializeCustomBannerConfig({}),
+                      }));
+                    }
+                  }}
+                  className={`rounded-2xl overflow-hidden border text-left cursor-pointer transition-all ${
+                    customActive
+                      ? 'border-[#ff5a00] ring-2 ring-[#ff5a00]/40 scale-[1.01]'
+                      : 'border-dashed border-[var(--line-hover)] hover:border-[#ff5a00]/60'
+                  }`}
+                >
+                  <div
+                    style={customPreview.bgStyle}
+                    className={`banner-art-base h-10 px-3 flex items-center justify-between ${customPreview.bgClass}`}
+                  >
+                    <Palette className="w-3.5 h-3.5 relative z-[1]" style={customPreview.iconStyle} />
+                    <span
+                      style={customPreview.chipStyle}
+                      className="relative z-[1] font-mono text-[9.5px] font-bold px-2 py-0.5 rounded-full border border-dashed"
+                    >
+                      CUSTOM
+                    </span>
+                  </div>
+                  <div className="px-3 py-2 bg-[var(--bg-elev)]">
+                    <p className="text-[12.5px] font-semibold text-[var(--text)] truncate">Custom Art</p>
+                    <p className="text-[10.5px] text-[var(--dim)]">Colors · Pattern · Icon</p>
+                  </div>
+                </button>
+              );
+            })()}
           </div>
         </div>
+
+        {/* Custom Art & Colors Controls */}
+        {isCustomBannerStyle(form.banner_style) && (() => {
+          const cfg = extractCustomBannerConfig(form.banner_style);
+          const updateCustom = (patch) => {
+            setForm((prev) => ({
+              ...prev,
+              banner_style: serializeCustomBannerConfig({ ...cfg, ...patch }),
+            }));
+          };
+          return (
+            <div className="rounded-2xl border border-[#ff5a00]/35 bg-[#ff5a00]/[0.05] p-4 flex flex-col gap-4">
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4 text-[#ff5a00]" />
+                <span className="font-semibold text-[13.5px] text-[var(--text)]">
+                  Custom Banner Art &amp; Color Designer
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { key: 'bg1', label: 'Start Color' },
+                  { key: 'bg2', label: 'End Color' },
+                  { key: 'text', label: 'Text Color' },
+                  { key: 'accent', label: 'Chip / Accent' },
+                ].map((c) => (
+                  <label key={c.key} className="flex flex-col gap-1">
+                    <span className="text-[11.5px] text-[var(--muted)]">{c.label}</span>
+                    <div className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--card)] p-1.5">
+                      <input
+                        type="color"
+                        value={cfg[c.key]}
+                        onChange={(e) => updateCustom({ [c.key]: e.target.value })}
+                        className="w-8 h-7 rounded-lg border-0 bg-transparent cursor-pointer shrink-0"
+                      />
+                      <span className="font-mono text-[11px] text-[var(--text)] uppercase truncate">
+                        {cfg[c.key]}
+                      </span>
+                    </div>
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11.5px] text-[var(--muted)]">Art Pattern Overlay</span>
+                <div className="flex flex-wrap gap-2">
+                  {BANNER_PATTERNS.map((p) => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => updateCustom({ pattern: p.key })}
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-medium border cursor-pointer transition-colors ${
+                        cfg.pattern === p.key
+                          ? 'bg-[#ff5a00] border-[#ff5a00] text-[#140800] font-semibold'
+                          : 'bg-[var(--card)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11.5px] text-[var(--muted)]">Banner Icon</span>
+                <div className="flex flex-wrap gap-2">
+                  {BANNER_ICON_LIST.map(({ key, label, Icon }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => updateCustom({ icon: key })}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium border cursor-pointer transition-colors ${
+                        cfg.icon === key
+                          ? 'bg-[#ff5a00] border-[#ff5a00] text-[#140800] font-semibold'
+                          : 'bg-[var(--card)] border-[var(--line)] text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Live Banner Preview */}
         {(() => {
@@ -766,26 +905,35 @@ export function AdminSettings() {
               <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
                 Live Preview (Single-Line Slim Mobile Height)
               </span>
-              <div className={`banner-art-base rounded-xl px-3 py-2 min-h-[34px] text-[12px] font-medium flex items-center justify-center gap-2 ${previewTheme.bgClass}`}>
+              <div
+                style={previewTheme.bgStyle}
+                className={`banner-art-base rounded-xl px-3 py-2 min-h-[34px] text-[12px] font-medium flex items-center justify-center gap-2 ${previewTheme.bgClass}`}
+              >
                 <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
-                  <PreviewIcon className={`w-3.5 h-3.5 shrink-0 ${previewTheme.iconColor}`} />
+                  <PreviewIcon style={previewTheme.iconStyle} className={`w-3.5 h-3.5 shrink-0 ${previewTheme.iconColor}`} />
                   <span className="truncate">{form.banner_text || 'Your slim top announcement preview appears here...'}</span>
                 </span>
                 {previewCode && (
-                  <span className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] font-bold shrink-0 ${previewTheme.chipClass}`}>
+                  <span
+                    style={previewTheme.chipStyle}
+                    className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] font-bold shrink-0 ${previewTheme.chipClass}`}
+                  >
                     <span>{previewCode}</span>
                     <Copy className="w-3 h-3" />
                   </span>
                 )}
                 {form.banner_link && (
-                  <span className={`relative z-[1] inline-flex items-center gap-0.5 text-[11.5px] font-semibold shrink-0 ${previewTheme.linkClass}`}>
+                  <span
+                    style={previewTheme.linkStyle}
+                    className={`relative z-[1] inline-flex items-center gap-0.5 text-[11.5px] font-semibold shrink-0 ${previewTheme.linkClass}`}
+                  >
                     <span>View</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </span>
                 )}
               </div>
               <p className="text-[11.5px] text-[var(--dim)]">
-                Tip: Include <code className="font-mono text-[#ff8a3d]">use code SAVE10</code> anywhere in the message to automatically show a 1-click Copy button pill.
+                Tip: Include <code className="font-mono text-[#ff8a3d]">use code SAVE10</code> anywhere in the message to automatically show a 1-click Copy button pill. Your active Public Coupon Banner always keeps its own dedicated Coupon Tag icon (never inherits the Maintenance wrench).
               </p>
             </div>
           );

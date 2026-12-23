@@ -21,7 +21,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { sanitizeSafeUrl } from '../lib/validation';
-import { getBannerTheme, extractCouponFromText } from '../lib/bannerThemes';
+import { getBannerTheme, getCouponBarTheme, extractCouponFromText } from '../lib/bannerThemes';
 import { BrandMark } from './BrandMark';
 
 const NAV_ITEMS = [
@@ -100,6 +100,7 @@ export function Navbar() {
 
   const bannerTheme = getBannerTheme(settings?.banner_style || 'info');
   const BannerIcon = bannerTheme.icon;
+  const couponTheme = getCouponBarTheme(settings?.banner_style || 'gold_ticket');
   const safeBannerLink = settings?.banner_link ? sanitizeSafeUrl(settings.banner_link) : '';
   const detectedAnnouncementCode = extractCouponFromText(settings?.banner_text);
 
@@ -156,9 +157,13 @@ export function Navbar() {
 
             {showAnnouncementBar && (
               <div
+                style={bannerTheme.bgStyle}
                 className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}
               >
-                <BannerIcon className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+                <BannerIcon
+                  style={bannerTheme.iconStyle}
+                  className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`}
+                />
 
                 <div className="relative z-[1] banner-marquee-viewport banner-marquee-mobile-only">
                   <div className="banner-marquee-track">
@@ -172,6 +177,7 @@ export function Navbar() {
                     type="button"
                     onClick={(e) => handleCopyCode(detectedAnnouncementCode, e)}
                     title={`Copy ${detectedAnnouncementCode}`}
+                    style={bannerTheme.chipStyle}
                     className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] sm:text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${bannerTheme.chipClass}`}
                   >
                     <span>{detectedAnnouncementCode}</span>
@@ -187,6 +193,7 @@ export function Navbar() {
                   safeBannerLink.startsWith('/') ? (
                     <Link
                       to={safeBannerLink}
+                      style={bannerTheme.linkStyle}
                       className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
                     >
                       <span className="hidden sm:inline">View</span>
@@ -197,6 +204,7 @@ export function Navbar() {
                       href={safeBannerLink}
                       target="_blank"
                       rel="noopener noreferrer"
+                      style={bannerTheme.linkStyle}
                       className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
                     >
                       <span className="hidden sm:inline">View</span>
@@ -208,8 +216,14 @@ export function Navbar() {
             )}
 
             {showCouponBar && (
-              <div className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}>
-                <Tag className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+              <div
+                style={couponTheme.bgStyle}
+                className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${couponTheme.bgClass}`}
+              >
+                <Tag
+                  style={couponTheme.iconStyle}
+                  className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${couponTheme.iconColor}`}
+                />
 
                 <div className="relative z-[1] banner-marquee-viewport banner-marquee-mobile-only">
                   <div className="banner-marquee-track">
@@ -238,7 +252,8 @@ export function Navbar() {
                   type="button"
                   onClick={(e) => handleCopyCode(bannerCoupon.code, e)}
                   title={`Copy ${bannerCoupon.code}`}
-                  className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] sm:text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${bannerTheme.chipClass}`}
+                  style={couponTheme.chipStyle}
+                  className={`relative z-[1] inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed font-mono text-[10.5px] sm:text-[11px] font-bold shrink-0 cursor-pointer transition-colors ${couponTheme.chipClass}`}
                 >
                   <span>{bannerCoupon.code}</span>
                   {copiedCode === bannerCoupon.code ? (
@@ -250,7 +265,8 @@ export function Navbar() {
 
                 <Link
                   to={`/order?coupon=${encodeURIComponent(bannerCoupon.code)}`}
-                  className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${bannerTheme.linkClass}`}
+                  style={couponTheme.linkStyle}
+                  className={`relative z-[1] inline-flex items-center gap-0.5 text-[11px] sm:text-[12px] font-semibold hover:opacity-80 shrink-0 ${couponTheme.linkClass}`}
                 >
                   <span className="hidden sm:inline">Use</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
