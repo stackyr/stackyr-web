@@ -13,7 +13,6 @@ import {
   Trash2,
   Tag,
   ChevronUp,
-  Bot,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useAuth } from '../context/AuthContext';
@@ -68,9 +67,7 @@ export function OrderStudioPage() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponErr, setCouponErr] = useState('');
 
-  // Conversational AI typing + mobile summary drawer state
-  const [aiPhase, setAiPhase] = useState('thinking'); // 'thinking' | 'typing' | 'done'
-  const [typedPrompt, setTypedPrompt] = useState('');
+  // Mobile summary drawer state
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
 
   useEffect(() => {
@@ -120,7 +117,7 @@ export function OrderStudioPage() {
 
   const currentStep = visibleSteps[currentIdx] || null;
 
-  // Build context-aware AI acknowledgment based on the user's previous answer
+  // Compact AI context reaction + smooth blur-fade-slide choreography on every step
   const aiReaction = useMemo(() => {
     if (currentIdx === 0 || !visibleSteps[currentIdx - 1]) {
       return 'AI Architect ready — let’s build your scope.';
@@ -151,59 +148,6 @@ export function OrderStudioPage() {
     }
     return 'Noted! Next quick question:';
   }, [currentIdx, visibleSteps, answers, services, attachments.length]);
-
-  // Simulated AI thinking dots -> smooth letter-by-letter typewriter reveal on every step
-  useEffect(() => {
-    const fullText = currentStep?.prompt || '';
-    if (!fullText) {
-      setTypedPrompt('');
-      setAiPhase('done');
-      return undefined;
-    }
-
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (reducedMotion) {
-      setTypedPrompt(fullText);
-      setAiPhase('done');
-      return undefined;
-    }
-
-    setTypedPrompt('');
-    setAiPhase('thinking');
-
-    let typeTimer = null;
-    const thinkTimer = setTimeout(() => {
-      setAiPhase('typing');
-      let i = 0;
-      const stepSize = fullText.length > 75 ? 2 : 1;
-      typeTimer = setInterval(() => {
-        i += stepSize;
-        if (i >= fullText.length) {
-          setTypedPrompt(fullText);
-          setAiPhase('done');
-          clearInterval(typeTimer);
-        } else {
-          setTypedPrompt(fullText.slice(0, i));
-        }
-      }, 17);
-    }, currentIdx === 0 ? 360 : 480);
-
-    return () => {
-      clearTimeout(thinkTimer);
-      if (typeTimer) clearInterval(typeTimer);
-    };
-  }, [currentStep?.step_key, currentStep?.prompt, currentIdx]);
-
-  const finishTypingNow = () => {
-    if (aiPhase !== 'done' && currentStep?.prompt) {
-      setTypedPrompt(currentStep.prompt);
-      setAiPhase('done');
-    }
-  };
 
   // Compact history pills for already-answered steps so user can jump back & edit
   const historyChips = useMemo(() => {
@@ -672,74 +616,62 @@ export function OrderStudioPage() {
                     </div>
                   )}
 
-                  {/* AI Architect Conversational Prompt Bubble (Thinking Dots -> Typewriter) */}
-                  <div className="flex items-start gap-2.5 sm:gap-3.5">
-                    <div className="relative shrink-0 mt-0.5">
-                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#ff8a3d] to-[#ff5a00] text-[#140800] flex items-center justify-center shadow-[0_10px_28px_-10px_rgba(255,90,0,0.65)]">
-                        {aiPhase === 'thinking' ? (
-                          <Bot className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
-                        ) : (
-                          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
-                        )}
-                      </div>
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[var(--bg)]" />
-                    </div>
-
-                    <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                      {/* Reaction Pill acknowledging previous answer */}
+                  {/* AI Architect Question Bubble — Smooth Blur + Fade + Slide In */}
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={`q-${currentStep.step_key}`}
+                      initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, y: -12, filter: 'blur(8px)' }}
+                      transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-start gap-2.5 sm:gap-3.5"
+                    >
                       <motion.div
-                        key={`react-${currentIdx}`}
-                        initial={{ opacity: 0, x: -6 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.25 }}
-                        className="inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11px] font-medium text-[#ff8a3d]"
+                        initial={{ opacity: 0, scale: 0.8, filter: 'blur(6px)' }}
+                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                        className="relative shrink-0 mt-0.5"
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#ff5a00]" />
-                        <span className="truncate max-w-[260px] sm:max-w-none">{aiReaction}</span>
+                        <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#ff8a3d] to-[#ff5a00] text-[#140800] flex items-center justify-center shadow-[0_10px_28px_-10px_rgba(255,90,0,0.65)]">
+                          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </div>
+                        <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[var(--bg)]" />
                       </motion.div>
 
-                      <button
-                        type="button"
-                        onClick={finishTypingNow}
-                        className="text-left w-full max-w-2xl cursor-pointer focus:outline-none"
-                        aria-label={currentStep.prompt}
-                      >
+                      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                        {/* Reaction Pill acknowledging previous answer */}
+                        <motion.div
+                          initial={{ opacity: 0, x: -10, filter: 'blur(6px)' }}
+                          animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.48, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+                          className="inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11px] font-medium text-[#ff8a3d]"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#ff5a00]" />
+                          <span className="truncate max-w-[260px] sm:max-w-none">{aiReaction}</span>
+                        </motion.div>
+
                         <WaterCard
                           variant="lg"
                           interactive={false}
-                          className="px-4 sm:px-6 py-3.5 sm:py-5 rounded-tl-md border-[#ff5a00]/25"
+                          className="px-4 sm:px-6 py-4 sm:py-5 rounded-tl-md border-[#ff5a00]/25 max-w-2xl"
                         >
-                          {aiPhase === 'thinking' ? (
-                            <div className="flex items-center gap-2.5 py-1 text-[13.5px] sm:text-[14.5px] text-[var(--muted)]">
-                              <span className="inline-flex gap-1" aria-hidden="true">
-                                <span className="anim-dot-1 w-2 h-2 rounded-full bg-[#ff5a00]" />
-                                <span className="anim-dot-2 w-2 h-2 rounded-full bg-[#ff5a00]/75" />
-                                <span className="anim-dot-3 w-2 h-2 rounded-full bg-[#ff5a00]/55" />
-                              </span>
-                              <span>Thinking based on your answer...</span>
-                            </div>
-                          ) : (
-                            <>
-                              <p className="font-headline text-[19px] sm:text-[24px] leading-[1.28] text-[var(--text)] text-balance">
-                                {typedPrompt || currentStep.prompt}
-                                {aiPhase === 'typing' && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="inline-block w-[2px] h-[1.05em] bg-[#ff5a00] align-middle ml-1 animate-pulse"
-                                  />
-                                )}
-                              </p>
-                              {currentStep.helper_text && (
-                                <p className="font-body text-[12.5px] sm:text-[13.5px] text-[var(--muted)] mt-1.5 leading-snug">
-                                  {currentStep.helper_text}
-                                </p>
-                              )}
-                            </>
+                          <p className="font-headline text-[19px] sm:text-[24px] leading-[1.3] text-[var(--text)] text-balance">
+                            {currentStep.prompt}
+                          </p>
+                          {currentStep.helper_text && (
+                            <motion.p
+                              initial={{ opacity: 0, y: 6, filter: 'blur(6px)' }}
+                              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                              transition={{ duration: 0.5, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                              className="font-body text-[12.5px] sm:text-[13.5px] text-[var(--muted)] mt-1.5 leading-snug"
+                            >
+                              {currentStep.helper_text}
+                            </motion.p>
                           )}
                         </WaterCard>
-                      </button>
-                    </div>
-                  </div>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
 
                   {errorMsg && (
                     <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-200 px-4 py-3 text-body-sm">
@@ -747,75 +679,91 @@ export function OrderStudioPage() {
                     </div>
                   )}
 
-                  {/* Dynamic Step Input */}
+                  {/* Dynamic Step Input — Smooth Staggered Blur + Fade + Slide In */}
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={currentStep.step_key}
-                      initial={{ opacity: 0, y: 14, scale: 0.99 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                      initial={{ opacity: 0, y: 20, filter: 'blur(10px)' }}
+                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, y: -12, filter: 'blur(8px)' }}
+                      transition={{ duration: 0.56, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {currentStep.input_type === 'cards' && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                           {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
                             const selected = answers[currentStep.step_key] === opt.value;
                             return (
-                              <WaterCard
-                                as="button"
+                              <motion.div
                                 key={idx}
-                                type="button"
-                                onClick={() => setAnswer(currentStep.step_key, opt.value)}
-                                className={`text-left p-5 cursor-pointer ${
-                                  opt.fullWidth ? 'sm:col-span-2' : ''
-                                } ${
-                                  selected
-                                    ? 'ring-2 ring-orange-500/70 border-orange-400/70 bg-orange-500/10 dark:bg-orange-400/15'
-                                    : ''
-                                }`}
+                                initial={{ opacity: 0, y: 18, filter: 'blur(9px)', scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+                                transition={{
+                                  duration: 0.56,
+                                  delay: 0.14 + idx * 0.075,
+                                  ease: [0.22, 1, 0.36, 1],
+                                }}
+                                className={opt.fullWidth ? 'sm:col-span-2' : ''}
                               >
-                                <div className="flex items-start gap-4">
-                                  <div className="drop-orb w-11 h-11 flex items-center justify-center text-orange-600 dark:text-orange-300 shrink-0">
-                                    <DynamicIcon name={opt.icon} className="w-5 h-5" />
-                                  </div>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <h3 className="font-headline text-title-md text-light-on-surface dark:text-white">
-                                        {opt.label}
-                                      </h3>
-                                      {opt.price > 0 && (
-                                        <span className="cut-badge px-2.5 py-0.5 bg-orange-500/10 font-mono text-label-sm text-orange-600 dark:text-orange-300 tabular-nums">
-                                          ${Number(opt.price).toLocaleString()}
-                                        </span>
+                                <WaterCard
+                                  as="button"
+                                  type="button"
+                                  onClick={() => setAnswer(currentStep.step_key, opt.value)}
+                                  className={`text-left p-4 sm:p-5 w-full h-full cursor-pointer ${
+                                    selected
+                                      ? 'ring-2 ring-orange-500/70 border-orange-400/70 bg-orange-500/10 dark:bg-orange-400/15'
+                                      : ''
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3.5 sm:gap-4">
+                                    <div className="drop-orb w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center text-orange-600 dark:text-orange-300 shrink-0">
+                                      <DynamicIcon name={opt.icon} className="w-5 h-5" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-headline text-title-md text-light-on-surface dark:text-white">
+                                          {opt.label}
+                                        </h3>
+                                        {opt.price > 0 && (
+                                          <span className="cut-badge px-2.5 py-0.5 bg-orange-500/10 font-mono text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
+                                            ${Number(opt.price).toLocaleString()}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {opt.desc && (
+                                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                                          {opt.desc}
+                                        </p>
                                       )}
                                     </div>
-                                    {opt.desc && (
-                                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-                                        {opt.desc}
-                                      </p>
-                                    )}
                                   </div>
-                                </div>
-                              </WaterCard>
+                                </WaterCard>
+                              </motion.div>
                             );
                           })}
                         </div>
                       )}
 
                       {currentStep.input_type === 'multi_chips' && (
-                        <WaterCard variant="lg" interactive={false} className="p-6">
-                          <div className="flex flex-wrap gap-3">
+                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6">
+                          <div className="flex flex-wrap gap-2.5 sm:gap-3">
                             {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
                               const selectedList = Array.isArray(answers[currentStep.step_key])
                                 ? answers[currentStep.step_key]
                                 : [];
                               const isSelected = selectedList.includes(opt.value);
                               return (
-                                <button
+                                <motion.button
                                   key={idx}
                                   type="button"
+                                  initial={{ opacity: 0, y: 12, filter: 'blur(7px)', scale: 0.96 }}
+                                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+                                  transition={{
+                                    duration: 0.48,
+                                    delay: 0.14 + idx * 0.055,
+                                    ease: [0.22, 1, 0.36, 1],
+                                  }}
                                   onClick={() => toggleChip(currentStep.step_key, opt.value)}
-                                  className={`cut-badge inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md border cursor-pointer transition-all ${
+                                  className={`cut-badge inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md border cursor-pointer transition-colors ${
                                     isSelected
                                       ? 'btn-liquid'
                                       : 'btn-glass text-zinc-800 dark:text-zinc-100'
@@ -831,7 +779,7 @@ export function OrderStudioPage() {
                                       +${opt.cost}
                                     </span>
                                   )}
-                                </button>
+                                </motion.button>
                               );
                             })}
                           </div>
