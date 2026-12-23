@@ -616,20 +616,20 @@ export function OrderStudioPage() {
                     </div>
                   )}
 
-                  {/* AI Architect Question Bubble — Smooth Blur + Fade + Slide In */}
+                  {/* AI Architect Question Bubble — Slow Blurry Entrance First */}
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={`q-${currentStep.step_key}`}
-                      initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                      initial={{ opacity: 0, y: 24, filter: 'blur(16px)' }}
                       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, y: -12, filter: 'blur(8px)' }}
-                      transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                      exit={{ opacity: 0, y: -14, filter: 'blur(10px)' }}
+                      transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
                       className="flex items-start gap-2.5 sm:gap-3.5"
                     >
                       <motion.div
-                        initial={{ opacity: 0, scale: 0.8, filter: 'blur(6px)' }}
+                        initial={{ opacity: 0, scale: 0.78, filter: 'blur(8px)' }}
                         animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
                         className="relative shrink-0 mt-0.5"
                       >
                         <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#ff8a3d] to-[#ff5a00] text-[#140800] flex items-center justify-center shadow-[0_10px_28px_-10px_rgba(255,90,0,0.65)]">
@@ -641,9 +641,9 @@ export function OrderStudioPage() {
                       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                         {/* Reaction Pill acknowledging previous answer */}
                         <motion.div
-                          initial={{ opacity: 0, x: -10, filter: 'blur(6px)' }}
+                          initial={{ opacity: 0, x: -12, filter: 'blur(8px)' }}
                           animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                          transition={{ duration: 0.48, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+                          transition={{ duration: 0.58, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
                           className="inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11px] font-medium text-[#ff8a3d]"
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-[#ff5a00]" />
@@ -660,9 +660,9 @@ export function OrderStudioPage() {
                           </p>
                           {currentStep.helper_text && (
                             <motion.p
-                              initial={{ opacity: 0, y: 6, filter: 'blur(6px)' }}
+                              initial={{ opacity: 0, y: 10, filter: 'blur(10px)' }}
                               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                              transition={{ duration: 0.5, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                              transition={{ duration: 0.62, delay: 0.42, ease: [0.22, 1, 0.36, 1] }}
                               className="font-body text-[12.5px] sm:text-[13.5px] text-[var(--muted)] mt-1.5 leading-snug"
                             >
                               {currentStep.helper_text}
@@ -679,14 +679,14 @@ export function OrderStudioPage() {
                     </div>
                   )}
 
-                  {/* Dynamic Step Input — Smooth Staggered Blur + Fade + Slide In */}
+                  {/* Dynamic Step Input — Sequential One-by-One Blurry Entrance */}
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={currentStep.step_key}
-                      initial={{ opacity: 0, y: 20, filter: 'blur(10px)' }}
-                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, y: -12, filter: 'blur(8px)' }}
-                      transition={{ duration: 0.56, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0, y: -12, filter: 'blur(10px)' }}
+                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {currentStep.input_type === 'cards' && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
@@ -695,11 +695,11 @@ export function OrderStudioPage() {
                             return (
                               <motion.div
                                 key={idx}
-                                initial={{ opacity: 0, y: 18, filter: 'blur(9px)', scale: 0.98 }}
+                                initial={{ opacity: 0, y: 22, filter: 'blur(14px)', scale: 0.97 }}
                                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
                                 transition={{
-                                  duration: 0.56,
-                                  delay: 0.14 + idx * 0.075,
+                                  duration: 0.72,
+                                  delay: 0.58 + idx * 0.22,
                                   ease: [0.22, 1, 0.36, 1],
                                 }}
                                 className={opt.fullWidth ? 'sm:col-span-2' : ''}
@@ -744,46 +744,52 @@ export function OrderStudioPage() {
                       )}
 
                       {currentStep.input_type === 'multi_chips' && (
-                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6">
-                          <div className="flex flex-wrap gap-2.5 sm:gap-3">
-                            {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
-                              const selectedList = Array.isArray(answers[currentStep.step_key])
-                                ? answers[currentStep.step_key]
-                                : [];
-                              const isSelected = selectedList.includes(opt.value);
-                              return (
-                                <motion.button
-                                  key={idx}
-                                  type="button"
-                                  initial={{ opacity: 0, y: 12, filter: 'blur(7px)', scale: 0.96 }}
-                                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
-                                  transition={{
-                                    duration: 0.48,
-                                    delay: 0.14 + idx * 0.055,
-                                    ease: [0.22, 1, 0.36, 1],
-                                  }}
-                                  onClick={() => toggleChip(currentStep.step_key, opt.value)}
-                                  className={`cut-badge inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md border cursor-pointer transition-colors ${
-                                    isSelected
-                                      ? 'btn-liquid'
-                                      : 'btn-glass text-zinc-800 dark:text-zinc-100'
-                                  }`}
-                                >
-                                  <DynamicIcon
-                                    name={opt.icon}
-                                    className={`w-4 h-4 ${isSelected ? 'text-white dark:text-zinc-950' : 'text-orange-500'}`}
-                                  />
-                                  <span>{opt.label}</span>
-                                  {opt.cost > 0 && (
-                                    <span className={`font-mono text-label-sm ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
-                                      +${opt.cost}
-                                    </span>
-                                  )}
-                                </motion.button>
-                              );
-                            })}
-                          </div>
-                        </WaterCard>
+                        <motion.div
+                          initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.65, delay: 0.52, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6">
+                            <div className="flex flex-wrap gap-2.5 sm:gap-3">
+                              {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
+                                const selectedList = Array.isArray(answers[currentStep.step_key])
+                                  ? answers[currentStep.step_key]
+                                  : [];
+                                const isSelected = selectedList.includes(opt.value);
+                                return (
+                                  <motion.button
+                                    key={idx}
+                                    type="button"
+                                    initial={{ opacity: 0, y: 14, filter: 'blur(10px)', scale: 0.94 }}
+                                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+                                    transition={{
+                                      duration: 0.62,
+                                      delay: 0.62 + idx * 0.14,
+                                      ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                    onClick={() => toggleChip(currentStep.step_key, opt.value)}
+                                    className={`cut-badge inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md border cursor-pointer transition-colors ${
+                                      isSelected
+                                        ? 'btn-liquid'
+                                        : 'btn-glass text-zinc-800 dark:text-zinc-100'
+                                    }`}
+                                  >
+                                    <DynamicIcon
+                                      name={opt.icon}
+                                      className={`w-4 h-4 ${isSelected ? 'text-white dark:text-zinc-950' : 'text-orange-500'}`}
+                                    />
+                                    <span>{opt.label}</span>
+                                    {opt.cost > 0 && (
+                                      <span className={`font-mono text-label-sm ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                                        +${opt.cost}
+                                      </span>
+                                    )}
+                                  </motion.button>
+                                );
+                              })}
+                            </div>
+                          </WaterCard>
+                        </motion.div>
                       )}
 
                       {currentStep.input_type === 'budget_timeline' && (() => {
@@ -799,58 +805,81 @@ export function OrderStudioPage() {
                           : ['ASAP (1–2 Weeks)', '2–4 Weeks', '1–2 Months', 'Flexible'];
 
                         return (
-                          <WaterCard variant="lg" interactive={false} className="p-6 gap-6">
-                            <div className="flex flex-col gap-3">
-                              <div className="flex items-center justify-between">
-                                <label htmlFor="budget-slider" className="font-headline text-title-md">
-                                  Target Budget Range
-                                </label>
-                                <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
-                                  ${currentBudget.toLocaleString()}
-                                </span>
+                          <motion.div
+                            initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.68, delay: 0.56, ease: [0.22, 1, 0.36, 1] }}
+                          >
+                            <WaterCard variant="lg" interactive={false} className="p-6 gap-6">
+                              <div className="flex flex-col gap-3">
+                                <div className="flex items-center justify-between">
+                                  <label htmlFor="budget-slider" className="font-headline text-title-md">
+                                    Target Budget Range
+                                  </label>
+                                  <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
+                                    ${currentBudget.toLocaleString()}
+                                  </span>
+                                </div>
+                                <input
+                                  id="budget-slider"
+                                  type="range"
+                                  min={minB}
+                                  max={maxB}
+                                  step={stepB}
+                                  value={Math.min(maxB, Math.max(minB, currentBudget))}
+                                  onChange={(e) => setAnswer('budget_amount', Number(e.target.value))}
+                                  className="w-full accent-orange-500 cursor-pointer h-2"
+                                />
+                                <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
+                                  <span>${(minB / 1000).toFixed(1)}k</span>
+                                  <span>${Math.round((minB + maxB) / 2000)}k</span>
+                                  <span>${(maxB / 1000).toFixed(0)}k+</span>
+                                </div>
                               </div>
-                              <input
-                                id="budget-slider"
-                                type="range"
-                                min={minB}
-                                max={maxB}
-                                step={stepB}
-                                value={Math.min(maxB, Math.max(minB, currentBudget))}
-                                onChange={(e) => setAnswer('budget_amount', Number(e.target.value))}
-                                className="w-full accent-orange-500 cursor-pointer h-2"
-                              />
-                              <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
-                                <span>${(minB / 1000).toFixed(1)}k</span>
-                                <span>${Math.round((minB + maxB) / 2000)}k</span>
-                                <span>${(maxB / 1000).toFixed(0)}k+</span>
-                              </div>
-                            </div>
 
-                            <div className="flex flex-col gap-3">
-                              <span className="font-headline text-title-md">Preferred Timeline</span>
-                              <div className="flex flex-wrap gap-2.5">
-                                {timelines.map((tl) => {
-                                  const selected = (answers.timeline || '2–4 Weeks') === tl;
-                                  return (
-                                    <button
-                                      key={tl}
-                                      type="button"
-                                      onClick={() => setAnswer('timeline', tl)}
-                                      className={`cut-badge px-4 py-2 font-label text-label-md cursor-pointer ${
-                                        selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
-                                      }`}
-                                    >
-                                      {tl}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </WaterCard>
+                              <motion.div
+                                initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
+                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                                transition={{ duration: 0.58, delay: 0.82, ease: [0.22, 1, 0.36, 1] }}
+                                className="flex flex-col gap-3"
+                              >
+                                <span className="font-headline text-title-md">Preferred Timeline</span>
+                                <div className="flex flex-wrap gap-2.5">
+                                  {timelines.map((tl, idx) => {
+                                    const selected = (answers.timeline || '2–4 Weeks') === tl;
+                                    return (
+                                      <motion.button
+                                        key={tl}
+                                        type="button"
+                                        initial={{ opacity: 0, y: 12, filter: 'blur(10px)', scale: 0.95 }}
+                                        animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+                                        transition={{
+                                          duration: 0.58,
+                                          delay: 0.92 + idx * 0.16,
+                                          ease: [0.22, 1, 0.36, 1],
+                                        }}
+                                        onClick={() => setAnswer('timeline', tl)}
+                                        className={`cut-badge px-4 py-2 font-label text-label-md cursor-pointer ${
+                                          selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
+                                        }`}
+                                      >
+                                        {tl}
+                                      </motion.button>
+                                    );
+                                  })}
+                                </div>
+                              </motion.div>
+                            </WaterCard>
+                          </motion.div>
                         );
                       })()}
 
                       {currentStep.input_type === 'file_upload' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
                           <label
                             onDragOver={(e) => e.preventDefault()}
@@ -897,7 +926,12 @@ export function OrderStudioPage() {
                             </div>
                           )}
 
-                          <label className="flex flex-col gap-1.5">
+                          <motion.label
+                            initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.62, delay: 0.86, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col gap-1.5"
+                          >
                             <span className="font-label text-label-md">Inspiration or current website URL (optional)</span>
                             <input
                               type="url"
@@ -906,13 +940,24 @@ export function OrderStudioPage() {
                               placeholder={currentStep.options?.placeholder || 'https://linear.app'}
                               className="glass-input w-full px-4 py-3"
                             />
-                          </label>
+                          </motion.label>
                         </WaterCard>
+                        </motion.div>
                       )}
 
                       {currentStep.input_type === 'contact_group' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.62, delay: 0.52, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-6 gap-4">
-                          <label className="flex flex-col gap-1.5">
+                          <motion.label
+                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.62, delay: 0.62, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col gap-1.5"
+                          >
                             <span className="font-label text-label-md">Full Name *</span>
                             <input
                               type="text"
@@ -922,8 +967,13 @@ export function OrderStudioPage() {
                               placeholder="Alex Morgan"
                               className="glass-input w-full px-4 py-3"
                             />
-                          </label>
-                          <label className="flex flex-col gap-1.5">
+                          </motion.label>
+                          <motion.label
+                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.62, delay: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col gap-1.5"
+                          >
                             <span className="font-label text-label-md">Verified Account Email *</span>
                             <input
                               type="email"
@@ -935,8 +985,13 @@ export function OrderStudioPage() {
                             <span className="text-[11.5px] text-[var(--dim)]">
                               Locked to your signed-in account for order ownership security.
                             </span>
-                          </label>
-                          <label className="flex flex-col gap-1.5">
+                          </motion.label>
+                          <motion.label
+                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.62, delay: 0.98, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col gap-1.5"
+                          >
                             <span className="font-label text-label-md">WhatsApp / Phone</span>
                             <input
                               type="tel"
@@ -945,8 +1000,13 @@ export function OrderStudioPage() {
                               placeholder="+1 (415) 000-0000"
                               className="glass-input w-full px-4 py-3"
                             />
-                          </label>
-                          <label className="flex flex-col gap-1.5">
+                          </motion.label>
+                          <motion.label
+                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{ duration: 0.62, delay: 1.16, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col gap-1.5"
+                          >
                             <span className="font-label text-label-md">Additional Project Notes (Optional)</span>
                             <textarea
                               rows={3}
@@ -955,11 +1015,17 @@ export function OrderStudioPage() {
                               placeholder="Share any key goals, integrations, or launch details..."
                               className="glass-input w-full px-4 py-3"
                             />
-                          </label>
+                          </motion.label>
                         </WaterCard>
+                        </motion.div>
                       )}
 
                       {currentStep.input_type === 'text' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-6">
                           <input
                             type="text"
@@ -969,9 +1035,15 @@ export function OrderStudioPage() {
                             className="glass-input w-full px-4 py-3"
                           />
                         </WaterCard>
+                        </motion.div>
                       )}
 
                       {currentStep.input_type === 'textarea' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-6">
                           <textarea
                             rows={4}
@@ -981,9 +1053,15 @@ export function OrderStudioPage() {
                             className="glass-input w-full px-4 py-3"
                           />
                         </WaterCard>
+                        </motion.div>
                       )}
 
                       {currentStep.input_type === 'select' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-6">
                           <select
                             value={answers[currentStep.step_key] || ''}
@@ -996,9 +1074,15 @@ export function OrderStudioPage() {
                             ))}
                           </select>
                         </WaterCard>
+                        </motion.div>
                       )}
                       {/* Coupon / Promo Code Panel on the final step (accepts public & secret codes) */}
                       {currentIdx === visibleSteps.length - 1 && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 20, filter: 'blur(14px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.72, delay: 1.32, ease: [0.22, 1, 0.36, 1] }}
+                        >
                         <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-4 mt-4 border-[#ff5a00]/30">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
@@ -1095,6 +1179,7 @@ export function OrderStudioPage() {
                             </div>
                           )}
                         </WaterCard>
+                        </motion.div>
                       )}
                     </motion.div>
                   </AnimatePresence>
