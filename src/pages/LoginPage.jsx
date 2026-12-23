@@ -13,12 +13,16 @@ import { WaterCard } from '../components/WaterCard';
 const OTP_LENGTH = 8;
 
 export function LoginPage() {
-  const { user, isAdmin, signInWithGoogle, sendEmailOtp, verifyEmailOtp } = useAuth();
+  const { user, isAdmin, loading: authLoading, signOut, signInWithGoogle, sendEmailOtp, verifyEmailOtp } = useAuth();
   const { settings } = useSiteConfig();
   const notify = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectPath = location.state?.from || '/my-orders';
+
+  const siteMode = settings?.site_mode || 'live';
+  const isRestrictedMode = siteMode === 'coming_soon' || siteMode === 'maintenance';
+  const restrictedLabel = siteMode === 'maintenance' ? 'Maintenance' : 'Coming Soon';
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [fullName, setFullName] = useState('');
@@ -54,15 +58,31 @@ export function LoginPage() {
     }
   }, []);
 
+  // Force login mode whenever site is in Coming Soon / Maintenance mode
   useEffect(() => {
-    if (user) {
-      if (location.state?.from) {
-        navigate(location.state.from, { replace: true });
-      } else {
-        navigate(isAdmin ? '/admin' : '/my-orders', { replace: true });
-      }
+    if (isRestrictedMode && mode === 'register') {
+      setMode('login');
     }
-  }, [user, isAdmin, navigate, location.state]);
+  }, [isRestrictedMode, mode]);
+
+  useEffect(() => {
+    if (!user || authLoading) return;
+    if (isRestrictedMode && !isAdmin) {
+      const msg = `Access is restricted to administrators while the site is in ${restrictedLabel} mode.`;
+      setErrorMsg(msg);
+      notify.error(msg);
+      setStep('email');
+      setOtpDigits(Array(OTP_LENGTH).fill(''));
+      signOut();
+      return;
+    }
+    if (location.state?.from) {
+      navigate(location.state.from, { replace: true });
+    } else {
+      navigate(isAdmin ? '/admin' : '/my-orders', { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isAdmin, authLoading, isRestrictedMode, restrictedLabel, navigate, location.state]);
 
   const handleGoogleSignIn = async () => {
     if (!googleEnabled) return;
@@ -81,6 +101,13 @@ export function LoginPage() {
     const cleanEmail = email.trim().toLowerCase();
     if (!isValidEmail(cleanEmail)) {
       const msg = 'Please enter a valid email address (e.g. you@domain.com).';
+      setErrorMsg(msg);
+      notify.error(msg);
+      return;
+    }
+
+    if (mode === 'register' && isRestrictedMode) {
+      const msg = `New registration is paused during ${restrictedLabel} mode.`;
       setErrorMsg(msg);
       notify.error(msg);
       return;
@@ -166,11 +193,15 @@ export function LoginPage() {
         phone: mode === 'register' ? phone : '',
         location: mode === 'register' ? locationText : '',
       });
-      notify.update(
-        tid,
-        'success',
-        mode === 'register' ? 'Account created & verified!' : 'Signed in successfully!'
-      );
+      if (!isRestrictedMode) {
+        notify.update(
+          tid,
+          'success',
+          mode === 'register' ? 'Account created & verified!' : 'Signed in successfully!'
+        );
+      } else {
+        notify.dismiss?.(tid);
+      }
     } catch (err) {
       const msg = err?.message || 'Invalid or expired verification code. Please try again.';
       setErrorMsg(msg);
@@ -259,23 +290,29 @@ export function LoginPage() {
           <div className="text-center flex flex-col items-center gap-1.5">
             <span className="peelo-pill !py-1 !px-3 !text-[12px]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#ff5a00]" />
-              <span>Passwordless Portal</span>
+              <span>{isRestrictedMode ? 'Restricted · Admin Only' : 'Passwordless Portal'}</span>
             </span>
             <h1 className="font-serif font-normal text-[26px] sm:text-[31px] leading-[1.12] text-[var(--text)] mt-0.5">
-              {mode === 'register' ? 'Create Account' : 'Sign in to'}{' '}
-              {mode === 'login' && (
+              {isRestrictedMode
+                ? 'Admin Access'
+                : mode === 'register'
+                  ? 'Create Account'
+                  : 'Sign in to'}{' '}
+              {!isRestrictedMode && mode === 'login' && (
                 <span className="text-[#ff5a00]">{settings?.site_name || 'Portal'}</span>
               )}
             </h1>
             <p className="text-[13.5px] text-[var(--muted)] leading-snug">
-              {mode === 'register'
-                ? 'Quick email OTP registration to place orders and track builds.'
-                : 'View your orders, live build milestones, and quotes in one place.'}
+              {isRestrictedMode
+                ? `Site is currently in ${restrictedLabel} mode. Only administrators can sign in.`
+                : mode === 'register'
+                  ? 'Quick email OTP registration to place orders and track builds.'
+                  : 'View your orders, live build milestones, and quotes in one place.'}
             </p>
           </div>
 
-          {/* Sliding Sign In / Create Account Tab Switcher */}
-          {step === 'email' && (
+          {/* Sliding Sign In / Create Account Tab Switcher (hidden during Coming Soon / Maintenance) */}
+          {step === 'email' && !isRestrictedMode && (
             <div className="grid grid-cols-2 p-1 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]">
               {[
                 { key: 'login', label: 'Sign In' },
@@ -312,7 +349,7 @@ export function LoginPage() {
           {errorMsg && (
             <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 px-4 py-2.5 text-[13.5px] flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words">{errorMsg}</span>
-              {mode === 'login' && errorMsg.toLowerCase().includes('user not found') && (
+              {!isRestrictedMode && mode === 'login' && errorMsg.toLowerCase().includes('user not found') && (
                 <button
                   type="button"
                   onClick={() => {
@@ -336,7 +373,7 @@ export function LoginPage() {
           )}
 
           {/* Google OAuth — dynamically synced with live Supabase Auth settings */}
-          {googleEnabled === true && (
+          {!isRestrictedMode && googleEnabled === true && (
             <>
               <button
                 type="button"
@@ -464,20 +501,22 @@ export function LoginPage() {
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <p className="text-center text-[12.5px] text-[var(--muted)]">
-                {mode === 'register' ? 'Already have an account? ' : 'New here? '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode(mode === 'register' ? 'login' : 'register');
-                    setErrorMsg('');
-                    setInfoMsg('');
-                  }}
-                  className="text-[#ff8a3d] font-semibold hover:underline cursor-pointer"
-                >
-                  {mode === 'register' ? 'Sign In' : 'Create an account'}
-                </button>
-              </p>
+              {!isRestrictedMode && (
+                <p className="text-center text-[12.5px] text-[var(--muted)]">
+                  {mode === 'register' ? 'Already have an account? ' : 'New here? '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === 'register' ? 'login' : 'register');
+                      setErrorMsg('');
+                      setInfoMsg('');
+                    }}
+                    className="text-[#ff8a3d] font-semibold hover:underline cursor-pointer"
+                  >
+                    {mode === 'register' ? 'Sign In' : 'Create an account'}
+                  </button>
+                </p>
+              )}
             </form>
           ) : (
             <div className="flex flex-col gap-5">
@@ -540,7 +579,7 @@ export function LoginPage() {
           )}
 
           {/* Subtle dynamic note when Google OAuth is disabled in Supabase */}
-          {googleEnabled === false && (
+          {!isRestrictedMode && googleEnabled === false && (
             <div className="pt-2 border-t border-[var(--line)] flex items-center justify-center gap-2 text-[12.5px] text-[var(--dim)]">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--dim)]" />
               <span>Google Sign-In · Coming Soon</span>

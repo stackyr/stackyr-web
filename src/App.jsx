@@ -5,6 +5,7 @@ import { SiteConfigProvider } from './context/SiteConfigContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { PublicLayout } from './components/PublicLayout';
+import { SiteModeGate } from './components/SiteModeGate';
 import { AdminLayout } from './components/AdminLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { SplashLoader } from './components/SplashLoader';
@@ -37,85 +38,105 @@ export function App() {
           <SplashLoader />
           <BrowserRouter>
             <Routes>
-              {/* Public Routes with Floating Navbar + Footer */}
+              {/* Public Routes with Floating Navbar + Footer (gated by SiteModeGate) */}
               <Route
                 path="/"
                 element={
-                  <PublicLayout>
-                    <HomePage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <HomePage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/services"
                 element={
-                  <PublicLayout>
-                    <ServicesPage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <ServicesPage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/track"
                 element={
-                  <PublicLayout>
-                    <TrackOrderPage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <TrackOrderPage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/about"
                 element={
-                  <PublicLayout>
-                    <AboutPage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <AboutPage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/contact"
                 element={
-                  <PublicLayout>
-                    <ContactPage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <ContactPage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/privacy-policy"
                 element={
-                  <PublicLayout>
-                    <EditorialPage slugOverride="privacy-policy" />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <EditorialPage slugOverride="privacy-policy" />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/terms"
                 element={
-                  <PublicLayout>
-                    <EditorialPage slugOverride="terms" />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <EditorialPage slugOverride="terms" />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/refund-policy"
                 element={
-                  <PublicLayout>
-                    <EditorialPage slugOverride="refund-policy" />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <EditorialPage slugOverride="refund-policy" />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/cookies"
                 element={
-                  <PublicLayout>
-                    <EditorialPage slugOverride="cookies" />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <EditorialPage slugOverride="cookies" />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
               <Route
                 path="/page/:slug"
                 element={
-                  <PublicLayout>
-                    <EditorialPage />
-                  </PublicLayout>
+                  <SiteModeGate>
+                    <PublicLayout>
+                      <EditorialPage />
+                    </PublicLayout>
+                  </SiteModeGate>
                 }
               />
 
@@ -123,11 +144,13 @@ export function App() {
               <Route
                 path="/my-orders"
                 element={
-                  <ProtectedRoute>
-                    <PublicLayout>
-                      <MyOrdersPage />
-                    </PublicLayout>
-                  </ProtectedRoute>
+                  <SiteModeGate>
+                    <ProtectedRoute>
+                      <PublicLayout>
+                        <MyOrdersPage />
+                      </PublicLayout>
+                    </ProtectedRoute>
+                  </SiteModeGate>
                 }
               />
 
@@ -135,9 +158,11 @@ export function App() {
               <Route
                 path="/order"
                 element={
-                  <ProtectedRoute>
-                    <OrderStudioPage />
-                  </ProtectedRoute>
+                  <SiteModeGate>
+                    <ProtectedRoute>
+                      <OrderStudioPage />
+                    </ProtectedRoute>
+                  </SiteModeGate>
                 }
               />
               <Route path="/login" element={<LoginPage />} />

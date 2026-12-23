@@ -386,14 +386,14 @@ export function HomePage() {
     ? titleWords.slice(Math.ceil(titleWords.length / 2)).join(' ')
     : titleWords.slice(Math.ceil(titleWords.length * 0.5)).join(' ');
 
-  // Scale hero font nicely so long CMS headlines never overflow
+  // Scale hero font nicely so long CMS headlines never overflow on mobile or desktop
   const maxLineLen = Math.max(line1.length, line2.length);
   const heroFontSize =
     maxLineLen > 18
-      ? 'clamp(2.5rem, 6.4vw, 5.8rem)'
+      ? 'clamp(2.2rem, 6.4vw, 5.8rem)'
       : maxLineLen > 12
-        ? 'clamp(3rem, 8.2vw, 7.8rem)'
-        : 'clamp(3.8rem, 11.4vw, 11.2rem)';
+        ? 'clamp(2.7rem, 8.2vw, 7.8rem)'
+        : 'clamp(3.3rem, 11.4vw, 11.2rem)';
 
   const whatsappClean = (settings?.whatsapp || '').replace(/[^\d]/g, '');
 
@@ -494,19 +494,56 @@ export function HomePage() {
 
   return (
     <div className="flex flex-col">
-      {/* ================= HERO (Peelo Exact Composition) ================= */}
-      <section className="relative min-h-[100svh] flex items-center justify-center pt-[150px] sm:pt-[175px] pb-[90px] sm:pb-[115px] overflow-hidden">
+      {/* ================= HERO (Peelo Exact Composition — Upgraded Mobile Layout) ================= */}
+      <section className="relative min-h-[100svh] flex items-center justify-center pt-[104px] sm:pt-[175px] pb-[64px] sm:pb-[115px] overflow-hidden">
         <div className="peelo-hero-glow" aria-hidden="true" />
 
-        <div className="peelo-container relative flex flex-col items-center text-center gap-5 sm:gap-6">
+        <div className="peelo-container relative flex flex-col items-center text-center gap-4 sm:gap-6">
           {/* Pulsing pill badge */}
-          <Link to="/order" className="peelo-pill hover:border-[var(--line-hover)] transition-colors">
+          <Link to="/order" className="peelo-pill hover:border-[var(--line-hover)] transition-colors !text-[12px] sm:!text-[13px] !px-3.5 sm:!px-4 !py-1.5">
             <span className="peelo-dot" />
             <span>{content.hero_badge || settings?.tagline || 'Accepting new builds now'}</span>
           </Link>
 
-          <div className="flex flex-col items-center gap-7 sm:gap-8 w-full">
-            <div className="relative flex flex-col items-center gap-3.5 max-w-5xl mx-auto px-4">
+          <div className="flex flex-col items-center gap-5 sm:gap-8 w-full">
+            <div className="relative flex flex-col items-center gap-3 sm:gap-3.5 max-w-5xl mx-auto px-2 sm:px-4 w-full">
+              {/* Mobile Top Stickers — symmetrically framing headline with zero text overlap */}
+              <div className="sm:hidden flex items-center justify-center gap-6 mb-1" aria-hidden="false">
+                <button
+                  type="button"
+                  onClick={handleBump}
+                  aria-label="Sticker: code bot"
+                  className="peelo-sticker !static w-[50px] shrink-0"
+                  style={{ animationDelay: '0.55s', '--rot': 'rotate(-10deg)' }}
+                >
+                  <svg viewBox="0 0 120 120">
+                    <rect x="18" y="30" width="84" height="74" rx="22" fill="#fff3e6" />
+                    <rect x="24" y="36" width="72" height="62" rx="18" fill="#ff5a00" />
+                    <rect x="34" y="50" width="52" height="30" rx="12" fill="#140800" />
+                    <text x="60" y="71" textAnchor="middle" fontFamily="Spline Sans Mono, monospace" fontWeight="700" fontSize="16" fill="#ffd2b0">&lt;/&gt;</text>
+                    <path d="M52 88q8 5 16 0" stroke="#140800" strokeWidth="4" fill="none" strokeLinecap="round" />
+                    <path d="M60 30V14" stroke="#fff3e6" strokeWidth="9" strokeLinecap="round" />
+                    <path d="M60 30V16" stroke="#140800" strokeWidth="3" strokeLinecap="round" />
+                    <circle cx="60" cy="12" r="8" fill="#fff3e6" />
+                    <circle cx="60" cy="12" r="5" fill="#ff8a3d" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBump}
+                  aria-label="Sticker: fast launch"
+                  className="peelo-sticker !static w-[48px] shrink-0"
+                  style={{ animationDelay: '0.68s', '--rot': 'rotate(9deg)' }}
+                >
+                  <svg viewBox="0 0 120 120">
+                    <circle cx="60" cy="60" r="54" fill="#fff3e6" />
+                    <circle cx="60" cy="60" r="47" fill="#ff8a3d" />
+                    <circle cx="60" cy="60" r="47" fill="none" stroke="#140800" strokeWidth="2" strokeDasharray="4 6" />
+                    <path d="M66 18 36 66h20l-6 36 34-50H62z" fill="#140800" stroke="#fff3e6" strokeWidth="4" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </div>
+
               <h1
                 className="peelo-h1 text-balance"
                 style={{ fontSize: heroFontSize }}
@@ -520,11 +557,11 @@ export function HomePage() {
                 )}
               </h1>
 
-              <h2 className="peelo-serif-sub font-serif font-normal text-[clamp(1.75rem,4vw,3.45rem)] leading-[1.1] tracking-[-0.02em] text-[var(--text)] text-balance mt-1">
+              <h2 className="peelo-serif-sub font-serif font-normal text-[clamp(1.38rem,4vw,3.45rem)] leading-[1.15] tracking-[-0.02em] text-[var(--text)] text-balance mt-0.5 sm:mt-1 max-w-[340px] sm:max-w-none">
                 {content.hero_kicker || settings?.tagline || 'The AI-powered web agency for modern teams'}
               </h2>
 
-              {/* Floating Clickable Agency Stickers (exact Peelo pop & click-bump!) */}
+              {/* Floating Clickable Agency Stickers (Tablet / Desktop corner composition) */}
               <button
                 type="button"
                 onClick={handleBump}
@@ -592,13 +629,13 @@ export function HomePage() {
             </div>
 
             {content.hero_subtitle && (
-              <p className="max-w-[580px] text-[16.5px] sm:text-[18px] text-[var(--muted)] leading-relaxed text-balance">
+              <p className="max-w-[580px] text-[15px] sm:text-[18px] text-[var(--muted)] leading-relaxed text-balance px-1 sm:px-0">
                 <WordBlur text={content.hero_subtitle} startDelay={0.95} />
               </p>
             )}
           </div>
 
-          <div className="peelo-hero-btns flex flex-col sm:flex-row items-center gap-3.5 pt-2 w-full sm:w-auto">
+          <div className="peelo-hero-btns flex flex-col sm:flex-row items-center gap-3 sm:gap-3.5 pt-1 sm:pt-2 w-full sm:w-auto max-w-[340px] sm:max-w-none">
             <Link to="/order" className="p-btn p-btn-primary w-full sm:w-auto px-7 py-3.5">
               <span>{content.hero_cta_primary || 'Start my project'}</span>
             </Link>
@@ -606,6 +643,48 @@ export function HomePage() {
               <span>See how it works</span>
               <SlidingArrow />
             </a>
+          </div>
+
+          {/* Mobile Bottom Stickers & Quick Value Strip */}
+          <div className="sm:hidden flex items-center justify-center gap-5 pt-3">
+            <button
+              type="button"
+              onClick={handleBump}
+              aria-label="Sticker: spark flame"
+              className="peelo-sticker !static w-[46px] shrink-0"
+              style={{ animationDelay: '1.2s', '--rot': 'rotate(8deg)' }}
+            >
+              <svg viewBox="0 0 120 120">
+                <path d="M60 112c-28 0-44-18-44-40 0-20 14-30 20-46 2 12 8 18 14 20 0-16 10-32 26-40-4 18 6 28 14 38s14 18 14 30c0 22-18 38-44 38z" fill="#fff3e6" />
+                <path d="M60 104c-22 0-36-14-36-32 0-14 8-22 14-34 3 10 9 16 16 18 0-14 6-26 18-34-2 16 6 24 12 32s12 16 12 26c0 16-14 24-36 24z" fill="#ff5a00" />
+                <path d="M60 104c-12 0-20-8-20-18 0-8 6-14 10-20 2 6 6 8 10 8 0-8 4-14 10-18 0 10 4 14 8 18s4 8 4 12c0 12-10 18-22 18z" fill="#ffb37a" />
+                <circle cx="52" cy="86" r="3" fill="#140800" />
+                <circle cx="66" cy="86" r="3" fill="#140800" />
+              </svg>
+            </button>
+
+            <div className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-2xl bg-[var(--card)]/90 border border-[var(--line)]">
+              <span className="font-mono text-[10.5px] uppercase tracking-wider text-[#ff8a3d]">
+                2-min Scope · Live Tracker
+              </span>
+              <span className="text-[11px] text-[var(--muted)]">
+                100% Code Ownership
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleBump}
+              aria-label="Sticker: ship it"
+              className="peelo-sticker !static w-[46px] shrink-0"
+              style={{ animationDelay: '1.3s', '--rot': 'rotate(-7deg)' }}
+            >
+              <svg viewBox="0 0 120 120">
+                <path d="M14 22h92q8 0 8 8v52q0 8-8 8H52l-22 20 2-20H14q-8 0-8-8V30q0-8 8-8z" fill="#fff3e6" />
+                <path d="M18 28h84q6 0 6 6v44q0 6-6 6H50l-14 12 1-12H18q-6 0-6-6V34q0-6 6-6z" fill="#140800" />
+                <text x="60" y="65" textAnchor="middle" fontFamily="Gloock, serif" fontSize="24" fill="#ff8a3d">ship!</text>
+              </svg>
+            </button>
           </div>
         </div>
       </section>

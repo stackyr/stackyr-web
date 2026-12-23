@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2 } from 'lucide-react';
+import { Save, Upload, Trash2, Plus, CheckCircle2, Loader2, Globe, Sparkles, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { ALLOWED_IMAGE_TYPES, validateUploadFile } from '../../lib/validation';
 import { useSiteConfig } from '../../context/SiteConfigContext';
@@ -45,6 +45,11 @@ export function AdminSettings() {
     default_signatory_role: 'Authorized Signatory',
     default_signature_url: '',
     default_stamp_url: '',
+    site_mode: 'live',
+    maintenance_title: '',
+    maintenance_message: '',
+    launch_at: '',
+    notify_enabled: true,
   });
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState('');
@@ -77,6 +82,15 @@ export function AdminSettings() {
         default_signatory_role: settings.default_signatory_role || 'Authorized Signatory',
         default_signature_url: settings.default_signature_url || '',
         default_stamp_url: settings.default_stamp_url || '',
+        site_mode: settings.site_mode || 'live',
+        maintenance_title: settings.maintenance_title || '',
+        maintenance_message: settings.maintenance_message || '',
+        launch_at: settings.launch_at
+          ? new Date(new Date(settings.launch_at).getTime() - new Date(settings.launch_at).getTimezoneOffset() * 60000)
+              .toISOString()
+              .slice(0, 16)
+          : '',
+        notify_enabled: settings.notify_enabled !== false,
       });
     }
   }, [settings]);
@@ -124,9 +138,41 @@ export function AdminSettings() {
     setToast('');
     const tid = notify.loading('Saving branding & SEO settings...');
     try {
+      const payload = {
+        ...form,
+        launch_at: form.launch_at ? new Date(form.launch_at).toISOString() : null,
+      };
       let { error } = await supabase
         .from('site_settings')
-        .upsert({ id: 1, ...form }, { onConflict: 'id' });
+        .upsert({ id: 1, ...payload }, { onConflict: 'id' });
+
+      if (
+        error &&
+        (error.message?.includes('site_mode') ||
+          error.message?.includes('maintenance_') ||
+          error.message?.includes('launch_at') ||
+          error.message?.includes('notify_enabled'))
+      ) {
+        const {
+          site_mode: _sm,
+          maintenance_title: _mt,
+          maintenance_message: _mm,
+          launch_at: _la,
+          notify_enabled: _ne,
+          ...withoutMode
+        } = payload;
+        const retryMode = await supabase
+          .from('site_settings')
+          .upsert({ id: 1, ...withoutMode }, { onConflict: 'id' });
+        error = retryMode.error;
+        if (!error) {
+          await refreshConfig();
+          const warnMsg = 'Saved general settings. Run the SQL migration to enable Coming Soon / Maintenance mode columns.';
+          setToast(warnMsg);
+          notify.update(tid, 'info', warnMsg);
+          return;
+        }
+      }
 
       if (
         error &&
@@ -140,7 +186,7 @@ export function AdminSettings() {
           default_signature_url: _c,
           default_stamp_url: _d,
           ...legacyForm
-        } = form;
+        } = payload;
         const retry = await supabase
           .from('site_settings')
           .upsert({ id: 1, ...legacyForm }, { onConflict: 'id' });
@@ -217,6 +263,134 @@ export function AdminSettings() {
           {errorMsg}
         </div>
       )}
+
+      {/* Site Status: Live / Coming Soon / Maintenance Mode */}
+      <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-title-lg text-[var(--text)]">
+              Site Availability &amp; Maintenance Mode
+            </h2>
+            <p className="text-[13.5px] text-[var(--muted)] mt-0.5">
+              Switch the public site between Live, Coming Soon, or Maintenance. Admins always stay connected.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border ${
+              form.site_mode === 'live'
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500 dark:text-emerald-300'
+                : form.site_mode === 'coming_soon'
+                  ? 'bg-[#ff5a00]/15 border-[#ff5a00]/35 text-[#ff8a3d]'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-500 dark:text-amber-300'
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-current" />
+            {form.site_mode === 'live'
+              ? 'Public Site Live'
+              : form.site_mode === 'coming_soon'
+                ? 'Coming Soon Active'
+                : 'Maintenance Active'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {[
+            {
+              key: 'live',
+              label: 'Live Website',
+              desc: 'Normal access for all visitors & clients.',
+              icon: Globe,
+            },
+            {
+              key: 'coming_soon',
+              label: 'Coming Soon',
+              desc: 'Launch teaser, countdown & waitlist. Admin-only login.',
+              icon: Sparkles,
+            },
+            {
+              key: 'maintenance',
+              label: 'Maintenance',
+              desc: 'Upgrade notice with ETA. Admin-only login.',
+              icon: Wrench,
+            },
+          ].map((opt) => {
+            const Icon = opt.icon;
+            const active = form.site_mode === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, site_mode: opt.key }))}
+                className={`text-left rounded-2xl p-4 border transition-all cursor-pointer flex flex-col gap-1.5 ${
+                  active
+                    ? 'bg-[#ff5a00]/12 border-[#ff5a00] text-[var(--text)] shadow-[0_10px_28px_-14px_rgba(255,90,0,0.45)]'
+                    : 'bg-[var(--bg-elev)] border-[var(--line)] text-[var(--muted)] hover:border-[var(--line-hover)]'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#ff5a00]' : ''}`} />
+                  <span className="font-semibold text-[14px] text-[var(--text)]">{opt.label}</span>
+                </div>
+                <p className="text-[12px] leading-snug text-[var(--muted)]">{opt.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {form.site_mode !== 'live' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[var(--line)]">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md">Custom Headline</span>
+              <input
+                type="text"
+                value={form.maintenance_title}
+                onChange={(e) => setForm({ ...form, maintenance_title: e.target.value })}
+                placeholder={
+                  form.site_mode === 'maintenance' ? "We'll be right back" : 'Something big is stacking'
+                }
+                className="glass-input px-4 py-2.5"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md">
+                {form.site_mode === 'maintenance' ? 'Expected Return Time (Optional)' : 'Launch Countdown Target (Optional)'}
+              </span>
+              <input
+                type="datetime-local"
+                value={form.launch_at}
+                onChange={(e) => setForm({ ...form, launch_at: e.target.value })}
+                className="glass-input px-4 py-2.5"
+              />
+            </label>
+
+            <label className="md:col-span-2 flex flex-col gap-1.5">
+              <span className="font-label text-label-md">Custom Message</span>
+              <textarea
+                rows={2}
+                value={form.maintenance_message}
+                onChange={(e) => setForm({ ...form, maintenance_message: e.target.value })}
+                placeholder="Tell visitors what to expect or when you will launch..."
+                className="glass-input px-4 py-2.5"
+              />
+            </label>
+
+            {form.site_mode === 'coming_soon' && (
+              <label className="md:col-span-2 inline-flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.notify_enabled}
+                  onChange={(e) => setForm({ ...form, notify_enabled: e.target.checked })}
+                  className="w-5 h-5 rounded accent-orange-500"
+                />
+                <span className="text-[13.5px] text-[var(--text)]">
+                  Show “Notify Me” early-access email waitlist form
+                </span>
+              </label>
+            )}
+          </div>
+        )}
+      </WaterCard>
 
       {/* Brand Assets Upload */}
       <WaterCard variant="lg" interactive={false} className="p-6 gap-5">

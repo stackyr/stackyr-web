@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   default_signatory_role TEXT DEFAULT 'Authorized Signatory',
   default_signature_url TEXT DEFAULT '',
   default_stamp_url TEXT DEFAULT '',
+  site_mode TEXT NOT NULL DEFAULT 'live' CHECK (site_mode IN ('live', 'coming_soon', 'maintenance')),
+  maintenance_title TEXT DEFAULT '',
+  maintenance_message TEXT DEFAULT '',
+  launch_at TIMESTAMPTZ NULL,
+  notify_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -61,6 +66,13 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signatory_name
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signatory_role TEXT DEFAULT 'Authorized Signatory';
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_signature_url TEXT DEFAULT '';
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS default_stamp_url TEXT DEFAULT '';
+
+-- Safe migration for Coming Soon / Maintenance Mode
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS site_mode TEXT NOT NULL DEFAULT 'live';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS maintenance_title TEXT DEFAULT '';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS maintenance_message TEXT DEFAULT '';
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS launch_at TIMESTAMPTZ NULL;
+ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS notify_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- 1.3 Services
 CREATE TABLE IF NOT EXISTS public.services (
