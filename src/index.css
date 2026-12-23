@@ -703,6 +703,50 @@ body {
   100% { transform: translateX(220%) skewX(-18deg); }
 }
 
+@keyframes bannerMarquee {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.banner-marquee-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+}
+.banner-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+  animation: bannerMarquee 16s linear infinite;
+}
+.banner-marquee-track > span {
+  padding-right: 2.5rem;
+}
+.banner-marquee-viewport:hover .banner-marquee-track,
+.banner-marquee-viewport:active .banner-marquee-track {
+  animation-play-state: paused;
+}
+@media (min-width: 768px) {
+  .banner-marquee-mobile-only {
+    flex: 0 1 auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .banner-marquee-mobile-only .banner-marquee-track {
+    animation: none;
+    transform: none;
+  }
+  .banner-marquee-mobile-only .banner-marquee-track > span {
+    padding-right: 0;
+  }
+  .banner-marquee-mobile-only .banner-marquee-dup {
+    display: none;
+  }
+}
+
 .banner-art-base {
   position: relative;
   overflow: hidden;

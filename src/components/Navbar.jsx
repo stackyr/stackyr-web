@@ -158,10 +158,14 @@ export function Navbar() {
               <div
                 className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}
               >
-                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0 max-w-full">
-                  <BannerIcon className={`w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
-                  <span className="truncate">{settings.banner_text}</span>
-                </span>
+                <BannerIcon className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+
+                <div className="relative z-[1] banner-marquee-viewport banner-marquee-mobile-only">
+                  <div className="banner-marquee-track">
+                    <span>{settings.banner_text}</span>
+                    <span aria-hidden="true" className="banner-marquee-dup">{settings.banner_text}</span>
+                  </div>
+                </div>
 
                 {detectedAnnouncementCode && (
                   <button
@@ -205,18 +209,30 @@ export function Navbar() {
 
             {showCouponBar && (
               <div className={`banner-art-base px-2.5 sm:px-4 py-1.5 min-h-[34px] text-[11.5px] sm:text-[12.5px] font-medium flex items-center justify-center gap-2 ${bannerTheme.bgClass}`}>
-                <span className="relative z-[1] inline-flex items-center gap-1.5 min-w-0">
-                  <Tag className={`w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
-                  <span className="truncate">
-                    <span className="hidden sm:inline">{bannerCoupon.title || 'Special Offer'}: </span>
-                    <strong className="font-bold">
-                      {bannerCoupon.discount_type === 'percent'
-                        ? `${Number(bannerCoupon.discount_value)}% OFF`
-                        : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
-                    </strong>
-                    <span className="hidden sm:inline"> — use code</span>
-                  </span>
-                </span>
+                <Tag className={`relative z-[1] w-3.5 h-3.5 shrink-0 ${bannerTheme.iconColor}`} />
+
+                <div className="relative z-[1] banner-marquee-viewport banner-marquee-mobile-only">
+                  <div className="banner-marquee-track">
+                    <span>
+                      {bannerCoupon.title || 'Special Offer'}:{' '}
+                      <strong className="font-bold">
+                        {bannerCoupon.discount_type === 'percent'
+                          ? `${Number(bannerCoupon.discount_value)}% OFF`
+                          : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                      </strong>
+                      {' — use code'}
+                    </span>
+                    <span aria-hidden="true" className="banner-marquee-dup">
+                      {bannerCoupon.title || 'Special Offer'}:{' '}
+                      <strong className="font-bold">
+                        {bannerCoupon.discount_type === 'percent'
+                          ? `${Number(bannerCoupon.discount_value)}% OFF`
+                          : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                      </strong>
+                      {' — use code'}
+                    </span>
+                  </div>
+                </div>
 
                 <button
                   type="button"
