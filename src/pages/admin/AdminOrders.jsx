@@ -240,6 +240,7 @@ export function AdminOrders() {
       if (error) throw error;
 
       let emailStatus = '';
+      let emailErrorDetail = '';
       if (sendEmailFlag) {
         const emailPayload = {
           order_code: updated.order_code,
@@ -264,6 +265,11 @@ export function AdminOrders() {
           emailStatus = 'sent';
         } else {
           emailStatus = 'failed';
+          emailErrorDetail =
+            typeof emailRes?.error === 'string'
+              ? emailRes.error
+              : 'check send-email Edge Function & secrets.';
+          setErrorMsg(`Email error: ${emailErrorDetail}`);
         }
       }
 
@@ -275,7 +281,7 @@ export function AdminOrders() {
           : emailStatus === 'skipped'
             ? `Order ${updated.order_code} saved (add GMAIL_USER & GMAIL_APP_PASSWORD secrets in Supabase).`
             : emailStatus === 'failed'
-              ? `Order ${updated.order_code} saved, but email failed — check send-email Edge Function.`
+              ? `Order ${updated.order_code} saved, email failed: ${emailErrorDetail}`
               : `Order ${updated.order_code} updated.`;
       setToast(msg);
       notify.update(tid, emailStatus === 'failed' || emailStatus === 'skipped' ? 'info' : 'success', msg);

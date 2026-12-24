@@ -66,8 +66,17 @@ export async function invokeSendEmail(type, data) {
     });
 
     if (error) {
-      console.warn('[invokeSendEmail] Edge function warning:', error.message || error);
-      return { ok: false, error };
+      let detail = error.message || 'Edge Function error';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const body = await error.context.json();
+          if (body?.error) detail = body.error;
+        }
+      } catch {
+        // Keep default message if response body is not JSON
+      }
+      console.warn('[invokeSendEmail] Edge function error:', detail);
+      return { ok: false, error: detail };
     }
     return res || { ok: true };
   } catch (err) {

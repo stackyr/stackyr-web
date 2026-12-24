@@ -379,10 +379,11 @@ export function generateQuotationPdf({ order, quotation, settings }) {
     doc.text(lines, margin, termsY + 13);
   }
 
-  // ---- DUAL SIGNATURES (Authorized Signatory + Client Acceptance) & FOOTER ----
-  const footY = pageH - 108;
-  const sigW = 190;
+  // ---- 3-COLUMN SIGNATURES & CENTER SEAL (Authorized | Company Seal | Client) ----
+  const footY = pageH - 96;
+  const sigW = 166;
   const leftSigX = margin;
+  const centerX = pageW / 2;
   const rightSigX = pageW - margin - sigW;
 
   // Approved stamp badge if client signed
@@ -395,76 +396,125 @@ export function generateQuotationPdf({ order, quotation, settings }) {
     doc.text('SIGNED & APPROVED', pageW - margin - 67, 23, { align: 'center' });
   }
 
-  // Left: Authorized Signatory + Optional Company Stamp / Seal
-  const resolvedStamp = quotation.company_stamp || settings?.default_stamp_url || '';
-  if (resolvedStamp && String(resolvedStamp).startsWith('data:')) {
-    try {
-      doc.addImage(resolvedStamp, 'PNG', leftSigX + 122, footY - 62, 68, 68, undefined, 'FAST');
-    } catch {
-      // Ignore invalid stamp image gracefully
-    }
-  }
+  // Subtle horizontal divider above the 3-column signature block
+  doc.setDrawColor(238, 228, 214);
+  doc.setLineWidth(0.6);
+  doc.line(margin, footY - 82, pageW - margin, footY - 82);
+
+  // LEFT: Authorized Signatory
   const resolvedAuthSig = quotation.authorized_signature || settings?.default_signature_url || '';
   if (resolvedAuthSig && String(resolvedAuthSig).startsWith('data:')) {
     try {
-      doc.addImage(resolvedAuthSig, 'PNG', leftSigX + 4, footY - 40, 140, 36, undefined, 'FAST');
+      doc.addImage(resolvedAuthSig, 'PNG', leftSigX + (sigW - 128) / 2, footY - 46, 128, 38, undefined, 'FAST');
     } catch {
       // Ignore invalid signature image gracefully
     }
   }
-  doc.setDrawColor(218, 202, 184);
+  doc.setDrawColor(200, 184, 166);
+  doc.setLineWidth(0.8);
   doc.line(leftSigX, footY, leftSigX + sigW, footY);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(20, 8, 0);
   doc.text(
     quotation.authorized_name
-      ? `${quotation.authorized_name} (${quotation.authorized_role || 'Authorized'})`
-      : `Authorized Signatory · ${siteName}`,
-    leftSigX,
-    footY + 13
+      ? `${quotation.authorized_name}`
+      : `Authorized Signatory`,
+    leftSigX + sigW / 2,
+    footY + 13,
+    { align: 'center' }
   );
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(125, 112, 100);
   doc.text(
-    quotation.authorized_signed_at
-      ? `Signed: ${new Date(quotation.authorized_signed_at).toLocaleString()}`
-      : 'Issued electronically by agency',
-    leftSigX,
-    footY + 24
+    quotation.authorized_role
+      ? `${quotation.authorized_role} · ${siteName}`
+      : siteName,
+    leftSigX + sigW / 2,
+    footY + 23,
+    { align: 'center' }
   );
+  if (quotation.authorized_signed_at) {
+    doc.text(
+      `Signed: ${new Date(quotation.authorized_signed_at).toLocaleDateString()}`,
+      leftSigX + sigW / 2,
+      footY + 32,
+      { align: 'center' }
+    );
+  }
 
-  // Right: Client Acceptance Signature
-  if (quotation.client_signature) {
+  // CENTER: Official Company Seal / Stamp (strictly between Authorized & Client signatures)
+  const sealSize = 72;
+  const sealX = centerX - sealSize / 2;
+  const sealY = footY - sealSize + 2;
+  const resolvedStamp = quotation.company_stamp || settings?.default_stamp_url || '';
+  if (resolvedStamp && String(resolvedStamp).startsWith('data:')) {
     try {
-      doc.addImage(quotation.client_signature, 'PNG', rightSigX + 8, footY - 40, 148, 38, undefined, 'FAST');
+      doc.addImage(resolvedStamp, 'PNG', sealX, sealY, sealSize, sealSize, undefined, 'FAST');
+    } catch {
+      // Ignore invalid stamp image gracefully
+    }
+  } else {
+    doc.setDrawColor(228, 214, 198);
+    doc.setLineWidth(0.7);
+    doc.circle(centerX, footY - 34, 30, 'S');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(180, 166, 150);
+    doc.text('OFFICIAL', centerX, footY - 36, { align: 'center' });
+    doc.text('SEAL', centerX, footY - 27, { align: 'center' });
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.8);
+  doc.setTextColor(145, 130, 114);
+  doc.text('COMPANY SEAL', centerX, footY + 13, { align: 'center' });
+
+  // RIGHT: Client Acceptance Signature
+  if (quotation.client_signature && String(quotation.client_signature).startsWith('data:')) {
+    try {
+      doc.addImage(quotation.client_signature, 'PNG', rightSigX + (sigW - 128) / 2, footY - 46, 128, 38, undefined, 'FAST');
     } catch {
       // Ignore invalid image data gracefully
     }
   }
-  doc.setDrawColor(quotation.client_signature ? 16 : 218, quotation.client_signature ? 185 : 202, quotation.client_signature ? 129 : 184);
+  doc.setDrawColor(
+    quotation.client_signature ? 16 : 200,
+    quotation.client_signature ? 185 : 184,
+    quotation.client_signature ? 129 : 166
+  );
+  doc.setLineWidth(0.8);
   doc.line(rightSigX, footY, rightSigX + sigW, footY);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(20, 8, 0);
   doc.text(
     quotation.client_signer_name
-      ? `Accepted by: ${quotation.client_signer_name}`
-      : `Client Acceptance · ${order?.client_name || ''}`,
-    rightSigX,
-    footY + 13
+      ? `${quotation.client_signer_name}`
+      : `Client Signature`,
+    rightSigX + sigW / 2,
+    footY + 13,
+    { align: 'center' }
   );
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(quotation.client_signed_at ? 16 : 125, quotation.client_signed_at ? 145 : 112, quotation.client_signed_at ? 96 : 100);
+  doc.setFontSize(7.2);
+  doc.setTextColor(
+    quotation.client_signed_at ? 16 : 125,
+    quotation.client_signed_at ? 145 : 112,
+    quotation.client_signed_at ? 96 : 100
+  );
   doc.text(
     quotation.client_signed_at
-      ? `Electronically signed: ${new Date(quotation.client_signed_at).toLocaleString()}`
-      : 'Awaiting client digital signature',
-    rightSigX,
-    footY + 24
+      ? `Approved: ${new Date(quotation.client_signed_at).toLocaleDateString()}`
+      : 'Awaiting client signature',
+    rightSigX + sigW / 2,
+    footY + 23,
+    { align: 'center' }
   );
+  if (order?.client_name && !quotation.client_signer_name) {
+    doc.setTextColor(125, 112, 100);
+    doc.text(String(order.client_name).slice(0, 28), rightSigX + sigW / 2, footY + 32, { align: 'center' });
+  }
 
   doc.setTextColor(125, 112, 100);
   doc.setFontSize(7.5);

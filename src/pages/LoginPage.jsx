@@ -9,6 +9,7 @@ import { fetchGoogleAuthEnabled } from '../lib/supabase';
 import { isValidEmail, isValidName, isValidPhone, isValidLocation, isValidOtp } from '../lib/validation';
 import { BrandMark } from '../components/BrandMark';
 import { WaterCard } from '../components/WaterCard';
+import { OtpHelpModal } from '../components/OtpHelpModal';
 
 const OTP_LENGTH = 8;
 
@@ -36,6 +37,7 @@ export function LoginPage() {
   const [googleEnabled, setGoogleEnabled] = useState(null); // null = checking, true/false
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+  const [otpHelpOpen, setOtpHelpOpen] = useState(false);
   const inputRefs = useRef([]);
 
   // Check Supabase live auth settings to show/disable Google OAuth dynamically
@@ -569,12 +571,19 @@ export function LoginPage() {
 
               <button
                 type="button"
-                onClick={handleSendOtp}
+                onClick={async (e) => {
+                  await handleSendOtp(e);
+                  setOtpHelpOpen(true);
+                }}
                 disabled={busy}
                 className="text-[13.5px] font-medium text-[var(--muted)] hover:text-[#ff8a3d] text-center cursor-pointer transition-colors"
               >
                 Didn’t receive the code? Resend OTP
               </button>
+
+              <p className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3.5 py-2 text-[12px] text-[var(--muted)] text-center leading-snug">
+                Can’t find it? Check your <strong className="text-[var(--text)]">Spam / Junk</strong> folder and tap <strong className="text-[#ff8a3d]">Report as Not Spam</strong>.
+              </p>
             </div>
           )}
 
@@ -591,6 +600,12 @@ export function LoginPage() {
       <div className="relative z-10 text-center text-[13px] text-[var(--dim)]">
         {settings?.footer_text || ''}
       </div>
+
+      <OtpHelpModal
+        open={otpHelpOpen}
+        email={email}
+        onClose={() => setOtpHelpOpen(false)}
+      />
     </div>
   );
 }

@@ -137,12 +137,18 @@ async function sendViaSmtp({ transporter, from, to, subject, html, replyTo, atta
   };
   if (replyTo) mailOptions.replyTo = replyTo;
   if (Array.isArray(attachments) && attachments.length > 0) {
-    mailOptions.attachments = attachments.map((att) => ({
-      filename: att.filename,
-      content: att.content,
-      encoding: 'base64',
-      contentType: att.contentType || 'application/pdf',
-    }));
+    mailOptions.attachments = attachments
+      .filter((att) => att && att.filename && att.content)
+      .map((att) => {
+        const raw = String(att.content);
+        const cleanBase64 = raw.includes('base64,') ? raw.split('base64,')[1] : raw;
+        return {
+          filename: String(att.filename),
+          content: cleanBase64,
+          encoding: 'base64',
+          contentType: att.contentType || 'application/octet-stream',
+        };
+      });
   }
 
   return await transporter.sendMail(mailOptions);
@@ -164,12 +170,21 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { type, data = {}, siteUrl = '' } = body || {};
 
-    // Basic PDF base64 cap (6 MB) to prevent memory abuse
+    // Basic attachment base64 cap (~6 MB raw) to prevent memory abuse
     if (data?.quotation_pdf_base64 && String(data.quotation_pdf_base64).length > 8_500_000) {
       return new Response(
-        JSON.stringify({ ok: false, error: 'PDF attachment exceeds max allowed size.' }),
+        JSON.stringify({ ok: false, error: 'PDF attachment exceeds max allowed size (6 MB).' }),
         { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+    if (Array.isArray(data?.attachments)) {
+      const totalLen = data.attachments.reduce((s, a) => s + String(a?.content || '').length, 0);
+      if (totalLen > 8_500_000) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Total attachments exceed max allowed size (6 MB).' }),
+          { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     const gmailUser = Deno.env.get('GMAIL_USER') || Deno.env.get('SMTP_USER');
@@ -201,8 +216,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Strict JWT + Admin Role enforcement for order_updated emails
-    if (type === 'order_updated' && supabaseAdmin) {
+    // Strict JWT + Admin Role enforcement for admin-only email events
+    if ((type === 'order_updated' || type === 'contact_reply') && supabaseAdmin) {
       const authHeader = req.headers.get('authorization') || '';
       const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
       if (!jwt) {
@@ -506,6 +521,82 @@ Deno.serve(async (req) => {
           })
         );
       }
+    } else if (type === 'contact_reply') {
+      const targetEmail = String(data.to_email || '').trim().toLowerCase();
+      const subjectLine = String(data.subject || `Re: Your inquiry — ${settings.site_name}`).trim();
+      const replyBody = String(data.message || '').trim();
+
+      if (!isValidEmailFormat(targetEmail) || !replyBody) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Recipient email and reply message are required.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const ALLOWED_ATT_MIMES = [
+        'application/pdf',
+        'image/png',
+        'image/jpeg',
+        'image/jpg',
+        'image/webp',
+        'image/gif',
+      ];
+      const replyAttachments = Array.isArray(data.attachments)
+        ? data.attachments
+            .filter((a) => a && a.filename && a.content)
+            .slice(0, 5)
+            .map((a) => ({
+              filename: String(a.filename).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120),
+              content: String(a.content),
+              contentType: ALLOWED_ATT_MIMES.includes(String(a.contentType || '').toLowerCase())
+                ? String(a.contentType).toLowerCase()
+                : 'application/octet-stream',
+            }))
+        : [];
+
+      const safeReplyHtml = escapeHtml(replyBody).replace(/\r?\n/g, '<br/>');
+      const replyHtml = wrapEmailLayout({
+        siteName: settings.site_name,
+        heading: subjectLine,
+        preheader: replyBody.slice(0, 120),
+        ctaLabel: baseUrl ? 'Visit Website' : '',
+        ctaUrl: baseUrl || '',
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hi <strong style="color:#fff3e6;">${escapeHtml(data.to_name || 'there')}</strong>,</p>
+          <div style="margin:0 0 18px;font-size:14.5px;line-height:23px;color:#fff3e6;">
+            ${safeReplyHtml}
+          </div>
+          ${
+            replyAttachments.length > 0
+              ? `<p style="margin:0 0 14px;font-size:12.5px;color:#ff8a3d;">&#128206; ${replyAttachments.length} attachment${replyAttachments.length > 1 ? 's' : ''} included (${replyAttachments.map((a) => escapeHtml(a.filename)).join(', ')}).</p>`
+              : ''
+          }
+          ${
+            data.original_message
+              ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:14px 0 0;background-color:#0a0908;border-left:3px solid #ff5a00;border-radius:8px;border-collapse:separate;">
+                  <tr>
+                    <td style="padding:12px 16px;font-size:12.5px;line-height:19px;color:#a8998a;">
+                      <div style="font-weight:600;color:#cbb8a6;margin-bottom:4px;">Your original message:</div>
+                      ${escapeHtml(data.original_message).replace(/\r?\n/g, '<br/>')}
+                    </td>
+                  </tr>
+                </table>`
+              : ''
+          }
+        `,
+      });
+
+      results.push(
+        await sendViaSmtp({
+          transporter,
+          from: fromHeader,
+          to: targetEmail,
+          subject: subjectLine,
+          html: replyHtml,
+          replyTo: settings.contact_email || gmailUser,
+          attachments: replyAttachments,
+        })
+      );
     } else if (type === 'quotation_otp') {
       const orderCode = String(data.order_code || '').trim();
       const targetEmail = String(data.email || '').trim().toLowerCase();

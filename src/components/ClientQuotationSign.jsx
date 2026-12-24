@@ -13,6 +13,7 @@ import { supabase, invokeSendEmail } from '../lib/supabase';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useToast } from '../context/ToastContext';
 import { SignaturePad } from './SignaturePad';
+import { OtpHelpModal } from './OtpHelpModal';
 import { isValidName, isValidOtp } from '../lib/validation';
 import {
   computeQuotationTotals,
@@ -53,6 +54,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [otpHelpOpen, setOtpHelpOpen] = useState(false);
   const otpRefs = useRef([]);
 
   useEffect(() => {
@@ -437,7 +439,10 @@ export function ClientQuotationSign({ order, email, onApproved }) {
                 </span>
                 <button
                   type="button"
-                  onClick={handleSendSignatureOtp}
+                  onClick={async () => {
+                    await handleSendSignatureOtp();
+                    setOtpHelpOpen(true);
+                  }}
                   disabled={sendingOtp || cooldown > 0}
                   className="text-[12.5px] font-medium text-[#ff8a3d] hover:underline disabled:opacity-50 cursor-pointer"
                 >
@@ -465,6 +470,10 @@ export function ClientQuotationSign({ order, email, onApproved }) {
                 ))}
               </div>
 
+              <p className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2 text-[11.5px] text-[var(--muted)] leading-snug">
+                Can’t find it? Check your <strong className="text-[var(--text)]">Spam / Junk</strong> folder and tap <strong className="text-[#ff8a3d]">Report as Not Spam</strong>.
+              </p>
+
               <button
                 type="submit"
                 disabled={submitting || otpDigits.join('').length !== SIGN_OTP_LENGTH}
@@ -477,6 +486,12 @@ export function ClientQuotationSign({ order, email, onApproved }) {
           )}
         </form>
       )}
+
+      <OtpHelpModal
+        open={otpHelpOpen}
+        email={targetEmail}
+        onClose={() => setOtpHelpOpen(false)}
+      />
     </div>
   );
 }
