@@ -40,6 +40,23 @@ function escapeHtml(val) {
     .replace(/'/g, '&#39;');
 }
 
+function formatEmailMoney(amount, currency = 'INR') {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return '';
+  const code = String(currency || 'INR').trim().toUpperCase();
+  const map = {
+    INR: { symbol: '₹', locale: 'en-IN', decimals: 0 },
+    USD: { symbol: '$', locale: 'en-US', decimals: Number.isInteger(num) ? 0 : 2 },
+    EUR: { symbol: '€', locale: 'en-IE', decimals: Number.isInteger(num) ? 0 : 2 },
+    GBP: { symbol: '£', locale: 'en-GB', decimals: Number.isInteger(num) ? 0 : 2 },
+  };
+  const cfg = map[code] || { symbol: `${code} `, locale: 'en-US', decimals: 2 };
+  return `${cfg.symbol}${num.toLocaleString(cfg.locale, {
+    minimumFractionDigits: cfg.decimals,
+    maximumFractionDigits: cfg.decimals,
+  })}`;
+}
+
 function wrapEmailLayout({ siteName, heading, preheader, bodyHtml, ctaLabel, ctaUrl }) {
   const safeName = escapeHtml(siteName || 'STACKYR Web');
   return `<!DOCTYPE html>
@@ -364,7 +381,7 @@ Deno.serve(async (req) => {
                   <div style="font-family:'Courier New',Consolas,monospace;font-size:20px;font-weight:700;color:#ff8a3d;margin-top:4px;">${escapeHtml(orderCode)}</div>
                   <div style="margin-top:10px;font-size:13px;line-height:20px;color:#cbb8a6;">
                     <strong style="color:#fff3e6;">Service:</strong> ${escapeHtml(serviceTitle)}<br/>
-                    <strong style="color:#fff3e6;">Estimated Budget:</strong> ${escapeHtml(data.budget || 'To be confirmed')}<br/>
+                    <strong style="color:#fff3e6;">Estimated Budget:</strong> ${escapeHtml(data.budget || 'To be confirmed')}${data.currency ? ` <span style="color:#ff8a3d;">(${escapeHtml(String(data.currency).toUpperCase())})</span>` : ''}<br/>
                     <strong style="color:#fff3e6;">Target Timeline:</strong> ${escapeHtml(data.timeline || 'Flexible')}
                   </div>
                 </td>
@@ -404,7 +421,8 @@ Deno.serve(async (req) => {
                   <strong style="color:#fff3e6;">Email:</strong> ${escapeHtml(data.client_email)}<br/>
                   <strong style="color:#fff3e6;">Phone / WhatsApp:</strong> ${escapeHtml(data.client_phone || 'Not provided')}<br/>
                   <strong style="color:#fff3e6;">Service:</strong> ${escapeHtml(serviceTitle)}<br/>
-                  <strong style="color:#fff3e6;">Budget:</strong> ${escapeHtml(data.budget || 'N/A')} &bull; <strong style="color:#fff3e6;">Timeline:</strong> ${escapeHtml(data.timeline || 'N/A')}
+                  <strong style="color:#fff3e6;">Budget:</strong> ${escapeHtml(data.budget || 'N/A')} ${data.currency ? `<strong style="color:#ff8a3d;">(${escapeHtml(String(data.currency).toUpperCase())})</strong>` : ''} &bull; <strong style="color:#fff3e6;">Timeline:</strong> ${escapeHtml(data.timeline || 'N/A')}
+                  ${data.currency === 'INR' && data.exchange_rate ? `<br/><strong style="color:#fff3e6;">Exchange Rate:</strong> 1 USD = ₹${escapeHtml(Number(data.exchange_rate).toFixed(2))}` : ''}
                 </td>
               </tr>
             </table>
@@ -459,7 +477,7 @@ Deno.serve(async (req) => {
                   <div style="font-size:20px;font-weight:700;color:#ff8a3d;margin-top:4px;">${escapeHtml(data.status)}</div>
                   ${
                     data.quote_amount !== null && data.quote_amount !== undefined && data.quote_amount !== ''
-                      ? `<div style="margin-top:10px;font-size:14px;color:#fff3e6;"><strong>Confirmed Quote:</strong> ${escapeHtml(data.quote_currency ? `${data.quote_currency} ` : '$')}${Number(data.quote_amount).toLocaleString()}</div>`
+                      ? `<div style="margin-top:10px;font-size:14px;color:#fff3e6;"><strong>Confirmed Quote:</strong> ${escapeHtml(formatEmailMoney(data.quote_amount, data.quote_currency || 'INR'))} <span style="color:#a8998a;font-size:12px;">(${escapeHtml(String(data.quote_currency || 'INR').toUpperCase())})</span></div>`
                       : ''
                   }
                 </td>
@@ -760,7 +778,7 @@ Deno.serve(async (req) => {
                 <td style="padding:16px 18px;font-size:13.5px;line-height:22px;color:#cbb8a6;">
                   <strong style="color:#34d399;">&#10004; Status: Approved &amp; Confirmed</strong><br/>
                   <strong style="color:#fff3e6;">Quotation:</strong> ${escapeHtml(quoteNum)}<br/>
-                  <strong style="color:#fff3e6;">Grand Total:</strong> ${escapeHtml(data.grand_total || '')}<br/>
+                  <strong style="color:#fff3e6;">Grand Total:</strong> ${escapeHtml(data.grand_total_amount !== undefined ? formatEmailMoney(data.grand_total_amount, data.quote_currency || 'INR') : (data.grand_total || ''))}<br/>
                   <strong style="color:#fff3e6;">Signed At:</strong> ${escapeHtml(data.signed_at ? new Date(data.signed_at).toLocaleString() : '')}
                   ${
                     data.quotation_pdf_url
@@ -803,7 +821,7 @@ Deno.serve(async (req) => {
                 <td style="padding:16px 18px;font-size:13.5px;line-height:21px;color:#cbb8a6;">
                   <strong style="color:#fff3e6;">Order ID:</strong> ${escapeHtml(orderCode)}<br/>
                   <strong style="color:#fff3e6;">Signer:</strong> ${escapeHtml(data.client_name)} (${escapeHtml(data.client_email)})<br/>
-                  <strong style="color:#fff3e6;">Approved Total:</strong> ${escapeHtml(data.grand_total || '')}<br/>
+                  <strong style="color:#fff3e6;">Approved Total:</strong> ${escapeHtml(data.grand_total_amount !== undefined ? formatEmailMoney(data.grand_total_amount, data.quote_currency || 'INR') : (data.grand_total || ''))}<br/>
                   <strong style="color:#fff3e6;">Status:</strong> Automatically updated to <strong style="color:#34d399;">Approved</strong>
                 </td>
               </tr>

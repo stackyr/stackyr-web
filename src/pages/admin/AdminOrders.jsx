@@ -14,14 +14,17 @@ import {
 } from 'lucide-react';
 import { supabase, invokeSendEmail } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useToast } from '../../context/ToastContext';
 import { WaterCard } from '../../components/WaterCard';
 import { QuotationBuilder } from '../../components/admin/QuotationBuilder';
 import {
   buildDefaultQuotation,
   computeQuotationTotals,
-  formatMoney,
+  formatDisplayMoney,
   generateQuotationPdfAsync,
+  getOrderCurrency,
+  getOrderExchangeRate,
 } from '../../lib/quotationPdf';
 
 const STATUSES = ['All', 'Received', 'Reviewing', 'Approved', 'In Progress', 'Testing', 'Delivered', 'Cancelled'];
@@ -38,6 +41,7 @@ const STATUS_BADGE = {
 
 export function AdminOrders() {
   const { settings } = useSiteConfig();
+  const { rate: liveRate } = useCurrency();
   const notify = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
@@ -161,7 +165,10 @@ export function AdminOrders() {
         : prevHistory;
 
       const parsedQuote = editQuote.trim() === '' ? null : Number(editQuote);
-      const activeQuotation = quotationDraft || (attachPdfFlag ? buildDefaultQuotation(selectedOrder, null, settings) : null);
+      const activeQuotation =
+        quotationDraft ||
+        (attachPdfFlag ? buildDefaultQuotation(selectedOrder, null, settings, liveRate) : null);
+      const resolvedCurrency = activeQuotation?.currency || getOrderCurrency(selectedOrder);
 
       let pdfResult = null;
       let uploadedPdfPath = selectedOrder.quotation_pdf_path || '';
@@ -248,7 +255,7 @@ export function AdminOrders() {
           client_email: updated.client_email,
           status: updated.status,
           quote_amount: updated.quote_amount,
-          quote_currency: activeQuotation?.currency || 'USD',
+          quote_currency: resolvedCurrency,
           admin_message: updated.admin_message,
           ...(attachPdfFlag && pdfResult
             ? {
@@ -318,7 +325,10 @@ export function AdminOrders() {
     setWaSharing(true);
     const tid = notify.loading('Preparing quotation PDF for WhatsApp...');
     try {
-      const qData = qDataOverride || quotationDraft || buildDefaultQuotation(order, null, settings);
+      const qData =
+        qDataOverride ||
+        quotationDraft ||
+        buildDefaultQuotation(order, null, settings, liveRate);
       const totals = computeQuotationTotals(qData);
       const { doc, blob, filename } = await generateQuotationPdfAsync({
         order,
@@ -327,7 +337,7 @@ export function AdminOrders() {
       });
 
       const rawPhone = (order.client_phone || settings?.whatsapp || '').replace(/[^\d]/g, '');
-      const totalStr = formatMoney(totals.total, qData.currency || 'USD');
+      const totalStr = formatDisplayMoney(totals.total, qData.currency || getOrderCurrency(order));
       const trackUrl = `${window.location.origin}/track?code=${encodeURIComponent(order.order_code)}&email=${encodeURIComponent(order.client_email)}`;
 
       // Mobile / supported browsers: native PDF file share directly into WhatsApp!
@@ -389,7 +399,10 @@ export function AdminOrders() {
 
   const openWhatsAppClient = (order) => {
     const rawPhone = (order.client_phone || settings?.whatsapp || '').replace(/[^\d]/g, '');
-    const quoteText = editQuote ? `\nConfirmed Quote: $${Number(editQuote).toLocaleString()}` : '';
+    const orderCurr = quotationDraft?.currency || getOrderCurrency(order);
+    const quoteText = editQuote
+      ? `\nConfirmed Quote: ${formatDisplayMoney(Number(editQuote), orderCurr)}`
+      : '';
     const msgText = editAdminMessage ? `\nUpdate: ${editAdminMessage}` : '';
     const text = `Hi ${order.client_name}, here is an update on your ${settings?.site_name || 'STACKYR Web'} order ${order.order_code} (Status: ${editStatus}).${quoteText}${msgText}\nTrack live: ${window.location.origin}/track?code=${encodeURIComponent(order.order_code)}&email=${encodeURIComponent(order.client_email)}`;
     const url = `https://wa.me/${rawPhone}?text=${encodeURIComponent(text)}`;
@@ -501,7 +514,7 @@ export function AdminOrders() {
                     </span>
                     <span className="font-mono font-semibold text-[var(--text)] shrink-0">
                       {order.quote_amount !== null && order.quote_amount !== undefined
-                        ? `$${Number(order.quote_amount).toLocaleString()}`
+                        ? formatDisplayMoney(order.quote_amount, getOrderCurrency(order))
                         : order.budget || '—'}
                     </span>
                   </div>
@@ -545,7 +558,7 @@ export function AdminOrders() {
                       <td className="py-3.5 pr-4 capitalize">{(order.service_slug || 'Custom').replace(/-/g, ' ')}</td>
                       <td className="py-3.5 pr-4 font-mono tabular-nums font-medium whitespace-nowrap">
                         {order.quote_amount !== null && order.quote_amount !== undefined
-                          ? `$${Number(order.quote_amount).toLocaleString()} (Quote)`
+                          ? `${formatDisplayMoney(order.quote_amount, getOrderCurrency(order))} (Quote)`
                           : order.budget || '—'}
                       </td>
                       <td className="py-3.5 pr-4">
@@ -628,6 +641,9 @@ export function AdminOrders() {
                   <div>
                     <span className="font-label text-label-sm text-light-on-surface-variant">Target Budget / Timeline</span>
                     <p className="font-mono">{selectedOrder.budget || '—'} • {selectedOrder.timeline || '—'}</p>
+                    <p className="font-mono text-[11.5px] text-orange-500 mt-0.5">
+                      Currency: {getOrderCurrency(selectedOrder)} · Rate: 1 USD = ₹{getOrderExchangeRate(selectedOrder, liveRate).toFixed(2)}
+                    </p>
                   </div>
                 </div>
                 <div className="flex flex-col gap-2.5 mt-2">
@@ -684,13 +700,15 @@ export function AdminOrders() {
                   </label>
 
                   <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-md">Confirmed Quote (USD)</span>
+                    <span className="font-label text-label-md">
+                      Confirmed Quote ({quotationDraft?.currency || getOrderCurrency(selectedOrder)})
+                    </span>
                     <input
                       type="number"
                       min="0"
                       value={editQuote}
                       onChange={(e) => setEditQuote(e.target.value)}
-                      placeholder="e.g. 4800"
+                      placeholder={(quotationDraft?.currency || getOrderCurrency(selectedOrder)) === 'INR' ? 'e.g. 150000' : 'e.g. 4800'}
                       className="glass-input px-4 py-2.5 font-mono"
                     />
                   </label>
@@ -730,7 +748,7 @@ export function AdminOrders() {
                       </p>
                       <p className="font-mono text-[12px] text-[var(--muted)]">
                         {quotationDraft
-                          ? `Grand Total: ${formatMoney(computeQuotationTotals(quotationDraft).total, quotationDraft.currency || 'USD')} · ${quotationDraft.items?.length || 0} items`
+                          ? `Grand Total: ${formatDisplayMoney(computeQuotationTotals(quotationDraft).total, quotationDraft.currency || getOrderCurrency(selectedOrder))} · ${quotationDraft.items?.length || 0} items`
                           : 'Build an itemized quote PDF with tax, discount & terms.'}
                       </p>
                     </div>

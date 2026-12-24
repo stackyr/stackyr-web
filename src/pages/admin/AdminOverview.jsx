@@ -14,6 +14,13 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useCurrency } from '../../context/CurrencyContext';
+import {
+  convertCurrencyAmount,
+  formatDisplayMoney,
+  getOrderCurrency,
+  getOrderExchangeRate,
+} from '../../lib/quotationPdf';
 import { WaterCard } from '../../components/WaterCard';
 
 const STATUS_STYLE = {
@@ -36,6 +43,7 @@ const PIPELINE_KEYS = [
 ];
 
 export function AdminOverview() {
+  const { currency, rate } = useCurrency();
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -73,8 +81,14 @@ export function AdminOverview() {
   ).length;
 
   const totalQuoteValue = useMemo(() => {
-    return orders.reduce((sum, o) => sum + (Number(o.quote_amount) || 0), 0);
-  }, [orders]);
+    return orders.reduce((sum, o) => {
+      const amt = Number(o.quote_amount);
+      if (!amt) return sum;
+      const oCurr = getOrderCurrency(o);
+      const exRate = getOrderExchangeRate(o, rate);
+      return sum + convertCurrencyAmount(amt, oCurr, currency, exRate);
+    }, 0);
+  }, [orders, currency, rate]);
 
   // Build 14-day orders sparkline data from live orders
   const activitySeries = useMemo(() => {
@@ -110,7 +124,10 @@ export function AdminOverview() {
     {
       label: 'Total Orders',
       value: totalOrders,
-      hint: totalQuoteValue > 0 ? `$${totalQuoteValue.toLocaleString()} quoted` : 'Live queue',
+      hint:
+        totalQuoteValue > 0
+          ? `${formatDisplayMoney(totalQuoteValue, currency)} quoted`
+          : 'Live queue',
       icon: ClipboardList,
     },
     {
@@ -375,7 +392,7 @@ export function AdminOverview() {
                     </span>
                     <span className="font-mono font-semibold text-[var(--text)] shrink-0">
                       {order.quote_amount !== null && order.quote_amount !== undefined
-                        ? `$${Number(order.quote_amount).toLocaleString()}`
+                        ? formatDisplayMoney(order.quote_amount, getOrderCurrency(order))
                         : order.budget || '—'}
                     </span>
                   </div>
@@ -416,7 +433,7 @@ export function AdminOverview() {
                       </td>
                       <td className="py-3.5 pr-4 font-mono tabular-nums font-medium whitespace-nowrap">
                         {order.quote_amount !== null && order.quote_amount !== undefined
-                          ? `$${Number(order.quote_amount).toLocaleString()}`
+                          ? formatDisplayMoney(order.quote_amount, getOrderCurrency(order))
                           : order.budget || '—'}
                       </td>
                       <td className="py-3.5 pr-4">

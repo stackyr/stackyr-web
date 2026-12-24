@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { CurrencySwitcher } from './CurrencySwitcher';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -217,6 +218,7 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <CurrencySwitcher compact />
             <button
               type="button"
               onClick={toggleTheme}

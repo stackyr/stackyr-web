@@ -17,8 +17,9 @@ import { OtpHelpModal } from './OtpHelpModal';
 import { isValidName, isValidOtp } from '../lib/validation';
 import {
   computeQuotationTotals,
-  formatMoney,
+  formatDisplayMoney,
   generateQuotationPdfAsync,
+  getOrderCurrency,
 } from '../lib/quotationPdf';
 
 const SIGN_OTP_LENGTH = 6;
@@ -73,7 +74,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
   const expiresAt = order?.quotation_expires_at;
   const isExpired = expiresAt ? new Date(expiresAt).getTime() < Date.now() && !isSigned : false;
   const countdown = getRemainingLabel(expiresAt);
-  const currency = quotation.currency || 'USD';
+  const currency = quotation.currency || getOrderCurrency(order);
 
   const handleDownloadPdf = async (qOverride = null) => {
     const tid = notify.loading('Generating quotation PDF...');
@@ -237,7 +238,9 @@ export function ClientQuotationSign({ order, email, onApproved }) {
         quote_number: signedQuotation.quote_number,
         client_name: signerName.trim(),
         client_email: targetEmail,
-        grand_total: formatMoney(totals.total, currency),
+        grand_total: formatDisplayMoney(totals.total, currency),
+        grand_total_amount: totals.total,
+        quote_currency: currency,
         signed_at: signedAt,
         quotation_pdf_filename: `SIGNED-${filename}`,
         quotation_pdf_base64: base64,
@@ -299,7 +302,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
             <p className="font-mono text-[11.5px] sm:text-[12px] text-[var(--muted)] mt-0.5 break-all">
               {quotation.quote_number} ·{' '}
               <span className="text-[#ff8a3d] font-semibold">
-                {formatMoney(totals.total, currency)}
+                {formatDisplayMoney(totals.total, currency)}
               </span>
             </p>
           </div>
@@ -340,14 +343,14 @@ export function ClientQuotationSign({ order, email, onApproved }) {
               )}
             </div>
             <span className="font-mono text-[12.5px] text-[var(--text)] shrink-0">
-              {item.qty} × {formatMoney(item.rate, currency)}
+              {item.qty} × {formatDisplayMoney(item.rate, currency)}
             </span>
           </div>
         ))}
         <div className="px-3.5 sm:px-4 py-3 bg-[var(--bg-elev)] flex items-center justify-between gap-2 text-[14px]">
           <span className="font-semibold text-[var(--text)]">Grand Total</span>
           <span className="font-serif text-[20px] sm:text-[22px] text-[#ff5a00]">
-            {formatMoney(totals.total, currency)}
+            {formatDisplayMoney(totals.total, currency)}
           </span>
         </div>
       </div>
@@ -417,7 +420,7 @@ export function ClientQuotationSign({ order, email, onApproved }) {
               className="w-4 h-4 mt-0.5 accent-[#ff5a00] shrink-0"
             />
             <span>
-              I accept the deliverables, total price ({formatMoney(totals.total, currency)}), and payment terms listed in <strong>{quotation.quote_number}</strong>.
+              I accept the deliverables, total price ({formatDisplayMoney(totals.total, currency)}), and payment terms listed in <strong>{quotation.quote_number}</strong>.
             </span>
           </label>
 

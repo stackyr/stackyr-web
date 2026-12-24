@@ -15,9 +15,12 @@ import {
   CURRENCIES,
   buildDefaultQuotation,
   computeQuotationTotals,
-  formatMoney,
+  convertCurrencyAmount,
+  formatDisplayMoney,
   generateQuotationPdfAsync,
+  getOrderExchangeRate,
 } from '../../lib/quotationPdf';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useToast } from '../../context/ToastContext';
 import { SignaturePad } from '../SignaturePad';
 
@@ -29,9 +32,43 @@ export function QuotationBuilder({
   onSaveQuotation,
   onShareWhatsAppPdf,
 }) {
+  const { rate: liveRate } = useCurrency();
   const notify = useToast();
-  const [draft, setDraft] = useState(() => buildDefaultQuotation(order, initialQuotation, settings));
+  const exRate = getOrderExchangeRate(order, liveRate);
+  const [draft, setDraft] = useState(() =>
+    buildDefaultQuotation(order, initialQuotation, settings, liveRate)
+  );
   const [sharing, setSharing] = useState(false);
+
+  const handleCurrencyChange = (nextCurrency) => {
+    const prevCurrency = draft.currency || 'INR';
+    if (nextCurrency === prevCurrency) return;
+    const rateToUse = Number(draft.exchange_rate) || exRate || 85;
+    const canConvert =
+      (prevCurrency === 'INR' && nextCurrency === 'USD') ||
+      (prevCurrency === 'USD' && nextCurrency === 'INR');
+
+    setDraft((prev) => ({
+      ...prev,
+      currency: nextCurrency,
+      exchange_rate: rateToUse,
+      ...(canConvert
+        ? {
+            items: prev.items.map((item) => ({
+              ...item,
+              rate: convertCurrencyAmount(item.rate, prevCurrency, nextCurrency, rateToUse),
+            })),
+            discount_value:
+              prev.discount_type === 'flat'
+                ? convertCurrencyAmount(prev.discount_value, prevCurrency, nextCurrency, rateToUse)
+                : prev.discount_value,
+          }
+        : {}),
+    }));
+    if (canConvert) {
+      notify.info(`Converted amounts ${prevCurrency} → ${nextCurrency} (1 USD = ₹${Number(rateToUse).toFixed(2)})`);
+    }
+  };
 
   const hasDefaultSig = Boolean(settings?.default_signature_url);
   const hasDefaultStamp = Boolean(settings?.default_stamp_url);
@@ -172,13 +209,17 @@ export function QuotationBuilder({
               <span className="text-[12px] font-medium text-[var(--muted)]">Currency</span>
               <select
                 value={draft.currency}
-                onChange={(e) => setDraft({ ...draft, currency: e.target.value })}
+                onChange={(e) => handleCurrencyChange(e.target.value)}
                 className="glass-input px-3.5 py-2 text-[13.5px]"
               >
                 {Object.entries(CURRENCIES).map(([code, c]) => (
                   <option key={code} value={code}>{c.label}</option>
                 ))}
               </select>
+              <span className="font-mono text-[10.5px] text-[var(--dim)]">
+                1 USD = ₹{Number(draft.exchange_rate || exRate).toFixed(2)}
+                {order?.answers?.preferred_currency ? ` · Client picked ${order.answers.preferred_currency}` : ''}
+              </span>
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-[var(--muted)]">Issue Date</span>
@@ -273,7 +314,7 @@ export function QuotationBuilder({
                       className="glass-input px-2.5 py-2 font-mono text-[13px] text-right"
                     />
                     <span className="font-mono text-[11px] text-[#ff8a3d] text-right">
-                      = {formatMoney((Number(item.qty) || 0) * (Number(item.rate) || 0), draft.currency)}
+                      = {formatDisplayMoney((Number(item.qty) || 0) * (Number(item.rate) || 0), draft.currency)}
                     </span>
                   </div>
 
@@ -335,24 +376,24 @@ export function QuotationBuilder({
             <div className="lg:col-span-5 rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-2 text-[13.5px]">
               <div className="flex justify-between text-[var(--muted)]">
                 <span>Subtotal</span>
-                <span className="font-mono">{formatMoney(totals.subtotal, draft.currency)}</span>
+                <span className="font-mono">{formatDisplayMoney(totals.subtotal, draft.currency)}</span>
               </div>
               {totals.discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-400">
                   <span>Discount</span>
-                  <span className="font-mono">- {formatMoney(totals.discountAmount, draft.currency)}</span>
+                  <span className="font-mono">- {formatDisplayMoney(totals.discountAmount, draft.currency)}</span>
                 </div>
               )}
               {totals.taxAmount > 0 && (
                 <div className="flex justify-between text-[var(--muted)]">
                   <span>Tax ({draft.tax_rate}%)</span>
-                  <span className="font-mono">{formatMoney(totals.taxAmount, draft.currency)}</span>
+                  <span className="font-mono">{formatDisplayMoney(totals.taxAmount, draft.currency)}</span>
                 </div>
               )}
               <div className="border-t border-[var(--line)] pt-2.5 mt-1 flex justify-between items-baseline">
                 <span className="font-semibold text-[var(--text)]">Grand Total</span>
                 <span className="font-serif text-[26px] text-[#ff5a00]">
-                  {formatMoney(totals.total, draft.currency)}
+                  {formatDisplayMoney(totals.total, draft.currency)}
                 </span>
               </div>
             </div>

@@ -2,18 +2,84 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 export const CURRENCIES = {
-  USD: { symbol: '$', label: 'USD ($)' },
-  INR: { symbol: 'INR ', label: 'INR (₹)' },
-  EUR: { symbol: 'EUR ', label: 'EUR (€)' },
-  GBP: { symbol: 'GBP ', label: 'GBP (£)' },
+  INR: { symbol: 'INR ', uiSymbol: '₹', locale: 'en-IN', label: 'INR (₹)' },
+  USD: { symbol: '$', uiSymbol: '$', locale: 'en-US', label: 'USD ($)' },
+  EUR: { symbol: 'EUR ', uiSymbol: '€', locale: 'en-IE', label: 'EUR (€)' },
+  GBP: { symbol: 'GBP ', uiSymbol: '£', locale: 'en-GB', label: 'GBP (£)' },
 };
 
-export function formatMoney(amount, currency = 'USD') {
+/**
+ * Resolves the authoritative currency for an order:
+ * 1. Locked quotation currency (if a quotation exists)
+ * 2. Client's selected currency saved at order submission (answers.preferred_currency)
+ * 3. Legacy heuristic if budget string starts with '$'
+ * 4. Default 'INR'
+ */
+export function getOrderCurrency(order) {
+  const qCurr = order?.quotation_data?.currency;
+  if (qCurr && CURRENCIES[qCurr]) return qCurr;
+
+  const pref = order?.answers?.preferred_currency;
+  if (pref && CURRENCIES[pref]) return pref;
+
+  const budgetStr = String(order?.budget || '').trim();
+  if (budgetStr.startsWith('$') || /^USD\b/i.test(budgetStr)) return 'USD';
+  if (budgetStr.startsWith('₹') || /^INR\b/i.test(budgetStr)) return 'INR';
+
+  return 'INR';
+}
+
+/**
+ * Resolves the USD -> INR exchange rate captured on the order, falling back to live/default rate.
+ */
+export function getOrderExchangeRate(order, fallbackRate = 85) {
+  const captured = Number(order?.answers?.exchange_rate);
+  if (Number.isFinite(captured) && captured > 40 && captured < 200) {
+    return captured;
+  }
+  const fb = Number(fallbackRate);
+  return Number.isFinite(fb) && fb > 40 && fb < 200 ? fb : 85;
+}
+
+/**
+ * Converts an amount between INR and USD using the provided USD->INR rate.
+ */
+export function convertCurrencyAmount(amount, fromCurrency, toCurrency, usdToInrRate = 85) {
   const num = Number(amount) || 0;
-  const sym = CURRENCIES[currency]?.symbol || '$';
-  return `${sym}${num.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  if (fromCurrency === toCurrency || !num) return num;
+  const r = Number(usdToInrRate) > 0 ? Number(usdToInrRate) : 85;
+  if (fromCurrency === 'USD' && toCurrency === 'INR') return Math.round(num * r);
+  if (fromCurrency === 'INR' && toCurrency === 'USD') return Math.round((num / r) * 100) / 100;
+  return num;
+}
+
+/**
+ * PDF-safe money formatter (ASCII symbols so jsPDF Helvetica never renders missing glyph boxes).
+ */
+export function formatMoney(amount, currency = 'INR') {
+  const num = Number(amount) || 0;
+  const cfg = CURRENCIES[currency] || CURRENCIES.INR;
+  return `${cfg.symbol}${num.toLocaleString(cfg.locale, {
+    minimumFractionDigits: currency === 'INR' ? 0 : 2,
+    maximumFractionDigits: currency === 'INR' ? 0 : 2,
+  })}`;
+}
+
+/**
+ * UI / Email / WhatsApp money formatter (renders crisp Unicode ₹ / $ / € / £ symbols).
+ */
+export function formatDisplayMoney(amount, currency = 'INR', { decimals } = {}) {
+  const num = Number(amount) || 0;
+  const cfg = CURRENCIES[currency] || CURRENCIES.INR;
+  const d =
+    decimals !== undefined
+      ? decimals
+      : currency === 'INR' || Number.isInteger(num)
+        ? 0
+        : 2;
+  return `${cfg.uiSymbol}${num.toLocaleString(cfg.locale, {
+    minimumFractionDigits: d,
+    maximumFractionDigits: d,
   })}`;
 }
 
@@ -38,10 +104,12 @@ export function computeQuotationTotals(quotation) {
   return { subtotal, discountAmount, taxAmount, total };
 }
 
-export function buildDefaultQuotation(order, existing = null, settings = null) {
+export function buildDefaultQuotation(order, existing = null, settings = null, fallbackRate = 85) {
   if (existing && Array.isArray(existing.items) && existing.items.length > 0) {
     return {
       ...existing,
+      currency: existing.currency && CURRENCIES[existing.currency] ? existing.currency : getOrderCurrency(order),
+      exchange_rate: Number(existing.exchange_rate) || getOrderExchangeRate(order, fallbackRate),
       authorized_name: existing.authorized_name || settings?.default_signatory_name || '',
       authorized_role: existing.authorized_role || settings?.default_signatory_role || 'Authorized Signatory',
       authorized_signature: existing.authorized_signature || settings?.default_signature_url || '',
@@ -57,19 +125,49 @@ export function buildDefaultQuotation(order, existing = null, settings = null) {
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
+  const orderCurrency = getOrderCurrency(order);
+  const exRate = getOrderExchangeRate(order, fallbackRate);
+
   const parsedBudget = (() => {
     if (order?.quote_amount !== null && order?.quote_amount !== undefined) {
       return Number(order.quote_amount) || 0;
     }
-    const digits = String(order?.budget || '').replace(/[^\d.]/g, '');
-    return Number(digits) || 1800;
+
+    // Prefer clean USD estimate stored at order time, converted using captured rate
+    const usdCandidates = [
+      order?.answers?.final_estimate,
+      order?.answers?.estimated_usd,
+      order?.answers?.budget_amount,
+    ];
+    for (const c of usdCandidates) {
+      const n = Number(c);
+      if (Number.isFinite(n) && n > 0) {
+        return orderCurrency === 'INR' ? Math.round(n * exRate) : Math.round(n * 100) / 100;
+      }
+    }
+
+    // Fallback: parse budget text (handle both ₹/INR and $/USD strings)
+    const rawBudget = String(order?.budget || '').split('(')[0].trim();
+    const digits = rawBudget.replace(/[^\d.]/g, '');
+    const numeric = Number(digits) || 0;
+    if (numeric > 0) {
+      const rawIsInr = rawBudget.startsWith('₹') || /\bINR\b/i.test(rawBudget);
+      const rawIsUsd = rawBudget.startsWith('$') || /\bUSD\b/i.test(rawBudget);
+      if (rawIsInr && orderCurrency === 'USD') return Math.round((numeric / exRate) * 100) / 100;
+      if (rawIsUsd && orderCurrency === 'INR') return Math.round(numeric * exRate);
+      return numeric;
+    }
+
+    const defaultUsd = 1800;
+    return orderCurrency === 'INR' ? Math.round(defaultUsd * exRate) : defaultUsd;
   })();
 
   return {
     quote_number: `QTN-${order?.order_code || 'DRAFT'}`,
     issue_date: today.toISOString().slice(0, 10),
     valid_until: validDate.toISOString().slice(0, 10),
-    currency: 'USD',
+    currency: orderCurrency,
+    exchange_rate: exRate,
     project_title: serviceTitle,
     items: [
       {
@@ -160,7 +258,7 @@ export function generateQuotationPdf({ order, quotation, settings }) {
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 42;
   const totals = computeQuotationTotals(quotation);
-  const currency = quotation.currency || 'USD';
+  const currency = quotation.currency || getOrderCurrency(order);
   const siteName = settings?.site_name || 'STACKYR Web';
 
   // ---- TOP HEADER BAR (Espresso #0a0908 + Vermilion #ff5a00 Accent Strip) ----

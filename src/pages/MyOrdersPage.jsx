@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Package, ArrowRight, Plus, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { useCurrency } from '../context/CurrencyContext';
+import { formatDisplayMoney, getOrderCurrency } from '../lib/quotationPdf';
 import { WaterCard } from '../components/WaterCard';
 import { ClientQuotationSign } from '../components/ClientQuotationSign';
 
@@ -19,7 +19,6 @@ const STATUS_STYLE = {
 
 export function MyOrdersPage() {
   const { user, profile } = useAuth();
-  const { formatPrice } = useCurrency();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -37,13 +36,13 @@ export function MyOrdersPage() {
       }
       let { data, error } = await supabase
         .from('orders')
-        .select('id, order_code, service_slug, client_name, client_email, budget, timeline, status, quote_amount, quotation_data, quotation_expires_at, client_signed_at, admin_message, created_at')
+        .select('id, order_code, service_slug, client_name, client_email, answers, budget, timeline, status, quote_amount, quotation_data, quotation_expires_at, client_signed_at, admin_message, created_at')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) {
         const fallback = await supabase
           .from('orders')
-          .select('id, order_code, service_slug, client_name, client_email, budget, timeline, status, quote_amount, admin_message, created_at')
+          .select('id, order_code, service_slug, client_name, client_email, answers, budget, timeline, status, quote_amount, admin_message, created_at')
           .eq('user_id', user.id)
           .order('created_at', { ascending: false });
         data = fallback.data;
@@ -138,7 +137,7 @@ export function MyOrdersPage() {
                     </span>
                     <p className="font-mono text-title-lg font-semibold text-liquid-gradient tabular-nums">
                       {order.quote_amount !== null && order.quote_amount !== undefined
-                        ? formatPrice(order.quote_amount)
+                        ? formatDisplayMoney(order.quote_amount, getOrderCurrency(order))
                         : order.budget || 'Pending'}
                     </p>
                   </div>

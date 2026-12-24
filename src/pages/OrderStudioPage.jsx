@@ -48,7 +48,7 @@ function generateOrderCode() {
 
 export function OrderStudioPage() {
   const { settings, services, formSteps, publicCoupons, loading: configLoading } = useSiteConfig();
-  const { formatPrice, formatCompact, currency } = useCurrency();
+  const { formatPrice, formatCompact, currency, rate } = useCurrency();
   const { user, profile } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
@@ -480,6 +480,9 @@ export function OrderStudioPage() {
       const verifiedEmail = String(user.email || '').trim().toLowerCase();
       const safeAnswers = {
         ...answers,
+        preferred_currency: currency,
+        exchange_rate: Number(rate) || 85,
+        estimated_usd: estimateSummary.numericBase > 0 ? estimateSummary.numericBase : undefined,
         contact_name: sanitizeText(answers.contact_name || profile?.full_name || 'Client', 100),
         contact_email: verifiedEmail,
         contact_phone: sanitizeText(answers.contact_phone || '', 30),
@@ -550,6 +553,8 @@ export function OrderStudioPage() {
         client_email: payload.client_email,
         client_phone: payload.client_phone,
         budget: payload.budget,
+        currency,
+        exchange_rate: Number(rate) || 85,
         timeline: payload.timeline,
         answers: payload.answers,
       });
