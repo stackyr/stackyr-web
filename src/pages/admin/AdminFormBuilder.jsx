@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useToast } from '../../context/ToastContext';
 import { DynamicIcon, ICON_OPTIONS } from '../../lib/icons';
 import {
@@ -41,6 +42,7 @@ const SUB_FIELD_TYPES = [
 
 export function AdminFormBuilder() {
   const { refreshConfig } = useSiteConfig();
+  const { formatPrice, formatCompact } = useCurrency();
   const notify = useToast();
   const [steps, setSteps] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -1092,6 +1094,104 @@ export function AdminFormBuilder() {
                 </div>
               </div>
 
+              {draft.input_type === 'cards' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-0 sm:pl-13">
+                  {optionsArray.map((opt, idx) => (
+                    <div
+                      key={idx}
+                      className={`rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex items-start gap-3 ${opt.fullWidth ? 'sm:col-span-2' : ''}`}
+                    >
+                      <div className="w-9 h-9 rounded-xl bg-[#ff5a00]/12 border border-[#ff5a00]/30 text-[#ff8a3d] flex items-center justify-center shrink-0">
+                        <DynamicIcon name={opt.icon} className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[14px] text-[var(--text)] truncate">{opt.label || opt.value}</span>
+                          {opt.price > 0 && (
+                            <span className="font-mono text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00]/12 text-[#ff8a3d] shrink-0">
+                              {formatPrice(opt.price)}
+                            </span>
+                          )}
+                        </div>
+                        {opt.desc && <p className="text-[12px] text-[var(--muted)] mt-0.5 line-clamp-2">{opt.desc}</p>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {draft.input_type === 'multi_chips' && (
+                <div className="flex flex-wrap gap-2 pl-0 sm:pl-13">
+                  {optionsArray.map((opt, idx) => (
+                    <span key={idx} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12.5px] text-[var(--text)]">
+                      <DynamicIcon name={opt.icon} className="w-3.5 h-3.5 text-[#ff8a3d]" />
+                      <span>{opt.label || opt.value}</span>
+                      {opt.cost > 0 && (
+                        <span className="font-mono text-[11px] text-[var(--muted)]">+{formatPrice(opt.cost)}</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {draft.input_type === 'radio' && (
+                <div className="flex flex-col gap-2 pl-0 sm:pl-13">
+                  {optionsArray.map((opt, idx) => (
+                    <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 flex items-start gap-2.5 text-[13px]">
+                      <span className="w-4 h-4 rounded-full border-2 border-[var(--muted)] mt-0.5 shrink-0" />
+                      <div>
+                        <span className="font-semibold text-[var(--text)]">{opt.label || opt.value}</span>
+                        {opt.desc && <p className="text-[11.5px] text-[var(--muted)]">{opt.desc}</p>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {draft.input_type === 'select' && (
+                <div className="pl-0 sm:pl-13">
+                  <select disabled className="glass-input w-full px-4 py-2.5 text-[13.5px] opacity-80">
+                    <option>Select an option...</option>
+                    {optionsArray.map((opt, idx) => (
+                      <option key={idx}>{opt.label || opt.value}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {draft.input_type === 'budget_timeline' && (
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-3">
+                  {objOptions.show_budget !== false && (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between text-[13px]">
+                        <span className="font-semibold text-[var(--text)]">{objOptions.budget_label || 'Target Budget Range'}</span>
+                        <span className="font-mono font-bold text-[#ff8a3d]">{formatPrice(objOptions.defaultBudget ?? 3500)}</span>
+                      </div>
+                      <input type="range" readOnly min={0} max={100} value={35} className="w-full accent-[#ff5a00]" />
+                      <div className="flex justify-between font-mono text-[11px] text-[var(--dim)]">
+                        <span>{formatCompact(objOptions.minBudget ?? 1500)}</span>
+                        <span>{formatCompact(objOptions.maxBudget ?? 15000)}+</span>
+                      </div>
+                    </div>
+                  )}
+                  {objOptions.show_timeline !== false && (
+                    <div className="flex flex-col gap-2 pt-2 border-t border-[var(--line)]">
+                      <span className="text-[12.5px] font-semibold text-[var(--text)]">
+                        {objOptions.timeline_label || 'Preferred Timeline'}
+                        {objOptions.timeline_required ? <span className="text-[#ff5a00] ml-1">*</span> : null}
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {(Array.isArray(objOptions.timelines) ? objOptions.timelines : []).map((tl, i) => (
+                          <span key={i} className="px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--card)] text-[12px]">
+                            {tl}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {draft.input_type === 'contact_group' && (
                 <div className="flex flex-col gap-2">
                   {contactFields.filter((f) => f.enabled !== false).map((f, i) => (
@@ -1104,10 +1204,41 @@ export function AdminFormBuilder() {
               )}
 
               {draft.input_type === 'file_upload' && (
-                <div className="rounded-2xl border-2 border-dashed border-[#ff5a00]/40 bg-[#ff5a00]/[0.04] p-4 flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
-                  <UploadCloud className="w-4 h-4 text-[#ff8a3d]" />
-                  <span>{objOptions.accepted || 'PDF, PNG, FIG'} up to {objOptions.maxSizeMB || 10} MB</span>
+                <div className="flex flex-col gap-3">
+                  {objOptions.upload_enabled !== false && (
+                    <div className="rounded-2xl border-2 border-dashed border-[#ff5a00]/40 bg-[#ff5a00]/[0.04] p-4 flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
+                      <UploadCloud className="w-4 h-4 text-[#ff8a3d]" />
+                      <span>
+                        {objOptions.accepted || 'PDF, PNG, FIG'} up to {objOptions.maxSizeMB || 10} MB
+                        {objOptions.upload_required ? ' *' : ''}
+                      </span>
+                    </div>
+                  )}
+                  {objOptions.url_enabled !== false && (
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 text-[12.5px] text-[var(--dim)]">
+                      {objOptions.url_label || 'Reference URL'} {objOptions.url_required ? '*' : '(Optional)'}: {objOptions.placeholder || 'https://...'}
+                    </div>
+                  )}
                 </div>
+              )}
+
+              {['text', 'email', 'phone', 'url', 'number', 'date'].includes(draft.input_type) && (
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 text-[13px] text-[var(--dim)] pl-0 sm:ml-13">
+                  {objOptions.placeholder || `Enter ${draft.input_type}...`}
+                </div>
+              )}
+
+              {draft.input_type === 'textarea' && (
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-3 h-20 text-[13px] text-[var(--dim)] sm:ml-13">
+                  {objOptions.placeholder || 'Share your thoughts...'}
+                </div>
+              )}
+
+              {draft.input_type === 'checkbox' && (
+                <label className="inline-flex items-center gap-2.5 text-[13px] text-[var(--text)] sm:ml-13">
+                  <input type="checkbox" readOnly className="w-4 h-4 accent-[#ff5a00]" />
+                  <span>{objOptions.checkbox_label || draft.prompt}</span>
+                </label>
               )}
             </WaterCard>
           </div>
