@@ -163,44 +163,8 @@ export function OrderStudioPage() {
     return `$${Math.round(num)}`;
   };
 
-  // Compact AI context reaction + smooth blur-fade-slide choreography on every step
-  const aiReaction = useMemo(() => {
-    if (currentIdx === 0 || !visibleSteps[currentIdx - 1]) {
-      return 'AI Architect ready — let’s scope your website or web app.';
-    }
-    const prevStep = visibleSteps[currentIdx - 1];
-    const prevVal = answers[prevStep.step_key];
-    if (prevStep.step_key === 'project_type' && prevVal) {
-      if (prevVal === '__custom__') {
-        const customLabel = String(answers.project_type_custom || 'Custom Web Project').trim();
-        return `Got it — ${customLabel.slice(0, 32)}!`;
-      }
-      const matched = services.find((s) => s.slug === prevVal);
-      return `Got it — ${matched?.title || String(prevVal).replace(/-/g, ' ')}!`;
-    }
-    if (Array.isArray(prevVal)) {
-      return prevVal.length > 0
-        ? `Logged ${prevVal.length} feature${prevVal.length > 1 ? 's' : ''} — updating estimate live.`
-        : 'Skipped extras — keeping things lean!';
-    }
-    if (prevStep.input_type === 'budget_timeline') {
-      const activeBud = currency === 'INR'
-        ? (answers.budget_amount_inr || answers.budget_amount)
-        : (answers.budget_amount_usd || answers.budget_amount);
-      const b = activeBud ? formatDisplayMoney(activeBud, currency) : 'custom budget';
-      const t = answers.timeline || 'flexible timeline';
-      return `Noted — ${b} · ${t}.`;
-    }
-    if (prevStep.input_type === 'file_upload') {
-      return attachments.length > 0
-        ? `Received ${attachments.length} file${attachments.length > 1 ? 's' : ''} — almost done!`
-        : 'No files yet — you can share them later too.';
-    }
-    if (prevVal && typeof prevVal === 'string') {
-      return `Nice pick — ${prevVal.slice(0, 32)}${prevVal.length > 32 ? '…' : ''}!`;
-    }
-    return 'Noted! Next quick question:';
-  }, [currentIdx, visibleSteps, answers, services, attachments.length, currency]);
+  // Compact AI badge label above the question bubble
+  const aiReaction = 'STACKYR AI';
 
   // Compact history pills for already-answered steps so user can jump back & edit
   const historyChips = useMemo(() => {
