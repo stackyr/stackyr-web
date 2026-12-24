@@ -778,22 +778,22 @@ BEGIN
   END IF;
 
   IF v_otp.expires_at < NOW() THEN
-    UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+    UPDATE public.quotation_otps q SET used_at = NOW() WHERE q.id = v_otp.id;
     RAISE EXCEPTION 'OTP expired after 10 minutes. Please request a new code.';
   END IF;
 
   IF v_otp.attempts >= 5 THEN
-    UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+    UPDATE public.quotation_otps q SET used_at = NOW() WHERE q.id = v_otp.id;
     RAISE EXCEPTION 'Too many wrong attempts. Please request a new OTP.';
   END IF;
 
   IF extensions.crypt(TRIM(p_otp_code), v_otp.otp_hash) <> v_otp.otp_hash THEN
-    UPDATE public.quotation_otps SET attempts = attempts + 1 WHERE id = v_otp.id;
+    UPDATE public.quotation_otps q SET attempts = q.attempts + 1 WHERE q.id = v_otp.id;
     RAISE EXCEPTION 'Incorrect OTP code. Please check your email and try again.';
   END IF;
 
   -- Mark OTP consumed (single-use)
-  UPDATE public.quotation_otps SET used_at = NOW() WHERE id = v_otp.id;
+  UPDATE public.quotation_otps q SET used_at = NOW() WHERE q.id = v_otp.id;
 
   UPDATE public.orders o
   SET
