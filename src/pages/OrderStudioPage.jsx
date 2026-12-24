@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -14,6 +14,7 @@ import {
   Tag,
   ChevronUp,
   Plus,
+  Info,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -82,6 +83,26 @@ export function OrderStudioPage() {
 
   // Mobile summary drawer state
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+
+  // Subtle currency-switch explanation notice (shown on both mobile & desktop when toggling INR ↔ USD)
+  const prevCurrencyRef = useRef(currency);
+  const [showCurrencyNote, setShowCurrencyNote] = useState(false);
+  useEffect(() => {
+    if (prevCurrencyRef.current !== currency) {
+      prevCurrencyRef.current = currency;
+      setShowCurrencyNote(true);
+      const t = setTimeout(() => setShowCurrencyNote(false), 6500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [currency]);
+
+  const regionPricingTitle =
+    currency === 'INR' ? 'India Regional Pricing (INR ₹)' : 'International Pricing (USD $)';
+  const regionPricingDesc =
+    currency === 'INR'
+      ? 'Domestic rates tailored for Indian businesses (excl. 18% GST).'
+      : 'Adjusted for global market scope, cross-timezone support & international payment/FX fees.';
 
   useEffect(() => {
     if (!preselectedSlug) return;
@@ -707,6 +728,33 @@ export function OrderStudioPage() {
             </Link>
           </div>
         </div>
+
+        {/* Animated Regional Pricing Notice when switching INR ↔ USD (Mobile & Desktop) */}
+        <AnimatePresence>
+          {showCurrencyNote && !submittedOrder && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -6, filter: 'blur(6px)' }}
+              transition={{ duration: 0.25 }}
+              className="max-w-2xl mx-auto mt-2 rounded-2xl bg-[var(--card)]/95 backdrop-blur-md border border-[#ff5a00]/40 px-3.5 py-2.5 shadow-xl flex items-start gap-2.5 text-[12px] leading-snug"
+            >
+              <Info className="w-4 h-4 text-[#ff8a3d] shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <span className="font-semibold text-[var(--text)]">{regionPricingTitle}: </span>
+                <span className="text-[var(--muted)]">{regionPricingDesc}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCurrencyNote(false)}
+                aria-label="Dismiss pricing notice"
+                className="text-[var(--dim)] hover:text-[var(--text)] cursor-pointer shrink-0 p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-9 pb-44 lg:pb-32">
@@ -1088,6 +1136,12 @@ export function OrderStudioPage() {
                                     <span>{fmtCompactCurr(Math.round((minB + maxB) / 2))}</span>
                                     <span>{fmtCompactCurr(maxB)}+</span>
                                   </div>
+                                  <p className="flex items-start gap-1.5 text-[11.5px] text-[var(--dim)] leading-snug pt-1">
+                                    <Info className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0 mt-0.5" />
+                                    <span>
+                                      <strong className="text-[var(--muted)]">{regionPricingTitle}:</strong> {regionPricingDesc}
+                                    </span>
+                                  </p>
                                 </div>
                               )}
 
@@ -1632,6 +1686,15 @@ export function OrderStudioPage() {
                       </p>
                     </div>
                   </div>
+
+                  {/* Permanent Regional Pricing Info Note (Desktop Sidebar) */}
+                  <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11.5px] leading-snug text-[var(--muted)]">
+                    <Info className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-[var(--text)]">{regionPricingTitle}</p>
+                      <p className="mt-0.5">{regionPricingDesc}</p>
+                    </div>
+                  </div>
                 </div>
               </WaterCard>
             </aside>
@@ -1706,6 +1769,14 @@ export function OrderStudioPage() {
                     Saved {fmtCurr(estimateSummary.discountAmount)} with {appliedCoupon.code}
                   </p>
                 )}
+                {/* Permanent Regional Pricing Info Note (Mobile Summary Sheet) */}
+                <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11.5px] leading-snug text-[var(--muted)]">
+                  <Info className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-[var(--text)]">{regionPricingTitle}</p>
+                    <p className="mt-0.5">{regionPricingDesc}</p>
+                  </div>
+                </div>
               </div>
             </motion.div>
           </div>
