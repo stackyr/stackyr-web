@@ -11,6 +11,8 @@ import {
   Loader2,
   RefreshCw,
   FileText,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { supabase, invokeSendEmail } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
@@ -60,6 +62,8 @@ export function AdminOrders() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [waSharing, setWaSharing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -397,6 +401,52 @@ export function AdminOrders() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !supabase) return;
+    setDeleting(true);
+    const tid = notify.loading(`Deleting ${deleteTarget.order_code}...`);
+    try {
+      // Best-effort cleanup of uploaded attachments & quotation PDF in storage
+      const pathsToRemove = [];
+      if (Array.isArray(deleteTarget.attachments)) {
+        deleteTarget.attachments.forEach((att) => {
+          if (att?.path) pathsToRemove.push(att.path);
+        });
+      }
+      if (deleteTarget.quotation_pdf_path) {
+        pathsToRemove.push(deleteTarget.quotation_pdf_path);
+      }
+      if (pathsToRemove.length > 0) {
+        try {
+          await supabase.storage.from('order-attachments').remove(pathsToRemove);
+        } catch {
+          // Non-fatal: still delete database row
+        }
+      }
+
+      const { error } = await supabase
+        .from('orders')
+        .delete()
+        .eq('id', deleteTarget.id);
+      if (error) throw error;
+
+      const deletedCode = deleteTarget.order_code;
+      const deletedId = deleteTarget.id;
+      setOrders((prev) => prev.filter((o) => o.id !== deletedId));
+      if (selectedOrder?.id === deletedId) {
+        closeDrawer();
+      }
+      setDeleteTarget(null);
+      notify.update(tid, 'success', `Order ${deletedCode} deleted permanently.`);
+    } catch (err) {
+      const msg = err?.message || 'Failed to delete order.';
+      setErrorMsg(msg);
+      notify.update(tid, 'error', msg);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const openWhatsAppClient = (order) => {
     const rawPhone = (order.client_phone || settings?.whatsapp || '').replace(/[^\d]/g, '');
     const orderCurr = quotationDraft?.currency || getOrderCurrency(order);
@@ -486,10 +536,17 @@ export function AdminOrders() {
             {/* Mobile Order Cards */}
             <div className="flex flex-col gap-3 md:hidden">
               {filteredOrders.map((order) => (
-                <button
+                <div
                   key={order.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openDrawer(order)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openDrawer(order);
+                    }
+                  }}
                   className="w-full text-left rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-2.5 active:scale-[0.99] transition-transform cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -520,9 +577,23 @@ export function AdminOrders() {
                   </div>
                   <div className="flex items-center justify-between text-[11.5px] text-[var(--dim)] font-mono">
                     <span>{new Date(order.created_at).toLocaleDateString()}</span>
-                    <span className="text-[#ff8a3d] font-sans font-semibold">Tap to manage →</span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTarget(order);
+                        }}
+                        aria-label={`Delete order ${order.order_code}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-400 font-sans font-semibold text-[11px] hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Delete</span>
+                      </button>
+                      <span className="text-[#ff8a3d] font-sans font-semibold">Manage →</span>
+                    </div>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
 
@@ -536,7 +607,8 @@ export function AdminOrders() {
                     <th className="py-3 pr-4">Service</th>
                     <th className="py-3 pr-4">Est. / Quote</th>
                     <th className="py-3 pr-4">Status</th>
-                    <th className="py-3 text-right">Submitted</th>
+                    <th className="py-3 pr-4 text-right">Submitted</th>
+                    <th className="py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)] font-body text-body-sm">
@@ -566,8 +638,22 @@ export function AdminOrders() {
                           {order.status}
                         </span>
                       </td>
-                      <td className="py-3.5 text-right font-mono text-[var(--muted)] whitespace-nowrap">
+                      <td className="py-3.5 pr-4 text-right font-mono text-[var(--muted)] whitespace-nowrap">
                         {new Date(order.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="py-3.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(order);
+                          }}
+                          aria-label={`Delete order ${order.order_code}`}
+                          title="Delete order"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -608,14 +694,25 @@ export function AdminOrders() {
                     {selectedOrder.client_email} {selectedOrder.client_phone ? `• ${selectedOrder.client_phone}` : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={closeDrawer}
-                  className="cut-badge btn-glass p-2 cursor-pointer"
-                  aria-label="Close drawer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(selectedOrder)}
+                    className="cut-badge inline-flex items-center justify-center p-2 bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/20 cursor-pointer transition-colors"
+                    aria-label="Delete order"
+                    title="Delete order"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeDrawer}
+                    className="cut-badge btn-glass p-2 cursor-pointer"
+                    aria-label="Close drawer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               {toast && (
@@ -838,7 +935,85 @@ export function AdminOrders() {
                     </button>
                   </div>
                 </div>
+
+                <div className="mt-2 pt-4 border-t border-rose-500/20 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-rose-400">Danger Zone</p>
+                    <p className="text-[11.5px] text-[var(--dim)]">
+                      Permanently remove this order and its stored files.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(selectedOrder)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[12.5px] font-semibold hover:bg-rose-500/20 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Order</span>
+                  </button>
+                </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Order Confirmation Modal */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !deleting && setDeleteTarget(null)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 12 }}
+              transition={{ duration: 0.18 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-order-title"
+              className="relative z-10 w-full max-w-md rounded-[24px] bg-[var(--card)] border border-rose-500/35 p-6 shadow-2xl flex flex-col gap-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3 id="delete-order-title" className="font-serif text-[22px] leading-tight text-[var(--text)]">
+                    Delete Order?
+                  </h3>
+                  <p className="text-[13px] text-[var(--muted)] mt-1 leading-relaxed">
+                    Are you sure you want to permanently delete{' '}
+                    <span className="font-mono font-semibold text-[#ff8a3d]">{deleteTarget.order_code}</span>{' '}
+                    ({deleteTarget.client_name})? This will also remove any attached files and quotation PDFs.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="p-btn px-5 py-2.5 text-[13.5px] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-semibold text-[13.5px] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  <span>{deleting ? 'Deleting...' : 'Delete Permanently'}</span>
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
