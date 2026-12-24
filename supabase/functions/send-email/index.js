@@ -200,9 +200,12 @@ Deno.serve(async (req) => {
     };
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const supabaseAdmin = supabaseUrl && serviceRoleKey
-      ? createClient(supabaseUrl, serviceRoleKey)
+      ? createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
       : null;
 
     if (supabaseAdmin) {
@@ -216,31 +219,89 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Strict JWT + Admin Role enforcement for admin-only email events
-    if ((type === 'order_updated' || type === 'contact_reply') && supabaseAdmin) {
+    // Strict JWT + Admin Role enforcement for admin-only email events (order_updated, contact_reply)
+    if ((type === 'order_updated' || type === 'contact_reply') && (supabaseAdmin || supabaseAnonKey)) {
       const authHeader = req.headers.get('authorization') || '';
       const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
       if (!jwt) {
         return new Response(
-          JSON.stringify({ ok: false, error: 'Authorization required.' }),
+          JSON.stringify({ ok: false, error: 'Authorization required. Please sign in again.' }),
           { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
-      const { data: userRes, error: authErr } = await supabaseAdmin.auth.getUser(jwt);
-      if (authErr || !userRes?.user?.id) {
+
+      const authClient = supabaseAdmin || createClient(supabaseUrl, supabaseAnonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: userRes, error: authErr } = await authClient.auth.getUser(jwt);
+      const userId = userRes?.user?.id;
+      const userEmail = String(userRes?.user?.email || '').trim().toLowerCase();
+
+      if (authErr || !userId) {
         return new Response(
-          JSON.stringify({ ok: false, error: 'Invalid session token.' }),
+          JSON.stringify({ ok: false, error: `Invalid session token: ${authErr?.message || 'please sign in again.'}` }),
           { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
-      const { data: prof } = await supabaseAdmin
-        .from('user_profiles')
-        .select('role')
-        .eq('id', userRes.user.id)
-        .maybeSingle();
-      if (prof?.role !== 'admin') {
+
+      // Check role using BOTH service_role AND caller JWT/RLS (plus is_admin RPC)
+      let isAdminVerified = false;
+      let debugNotes = [];
+
+      if (supabaseAdmin) {
+        const { data: profById, error: errById } = await supabaseAdmin
+          .from('user_profiles')
+          .select('role')
+          .eq('id', userId)
+          .maybeSingle();
+        if (errById) debugNotes.push(`adminIdErr:${errById.message}`);
+        if (String(profById?.role || '').trim().toLowerCase() === 'admin') {
+          isAdminVerified = true;
+        } else if (userEmail) {
+          const { data: profByEmail, error: errByEmail } = await supabaseAdmin
+            .from('user_profiles')
+            .select('role')
+            .ilike('email', userEmail)
+            .eq('role', 'admin')
+            .limit(1);
+          if (errByEmail) debugNotes.push(`adminEmailErr:${errByEmail.message}`);
+          if (Array.isArray(profByEmail) && profByEmail.length > 0) {
+            isAdminVerified = true;
+          }
+        }
+      }
+
+      if (!isAdminVerified && supabaseUrl && (supabaseAnonKey || serviceRoleKey)) {
+        const userClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+          global: { headers: { Authorization: `Bearer ${jwt}` } },
+        });
+        const { data: rpcAdmin, error: rpcErr } = await userClient.rpc('is_admin');
+        if (rpcErr) debugNotes.push(`rpcErr:${rpcErr.message}`);
+        if (rpcAdmin === true) {
+          isAdminVerified = true;
+        } else {
+          const { data: selfProf, error: selfErr } = await userClient
+            .from('user_profiles')
+            .select('role')
+            .eq('id', userId)
+            .maybeSingle();
+          if (selfErr) debugNotes.push(`selfErr:${selfErr.message}`);
+          if (String(selfProf?.role || '').trim().toLowerCase() === 'admin') {
+            isAdminVerified = true;
+          } else {
+            debugNotes.push(`role:${selfProf?.role || 'null'}`);
+          }
+        }
+      }
+
+      if (!isAdminVerified) {
+        console.warn('[send-email] Admin check denied:', { userId, userEmail, debugNotes });
         return new Response(
-          JSON.stringify({ ok: false, error: 'Admin role required.' }),
+          JSON.stringify({
+            ok: false,
+            error: `Admin role required (${userEmail || userId}${debugNotes.length ? ' · ' + debugNotes.join(', ') : ''}).`,
+          }),
           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
