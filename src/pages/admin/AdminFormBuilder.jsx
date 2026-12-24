@@ -244,13 +244,13 @@ export function AdminFormBuilder() {
   const handleLoadProWebPreset = async () => {
     if (!supabase) return;
     const ok = window.confirm(
-      'Replace your current form steps with the complete 12-step Web-Only Quotation Brief (separate India INR & International USD pricing, zero mobile apps)?\n\nExisting orders will NOT be affected.'
+      'Replace your current form steps with the complete 14-step Web-Only Quotation Brief (2025–2026 market-calibrated India INR & Global USD pricing, zero mobile apps)?\n\nExisting orders will NOT be affected.'
     );
     if (!ok) return;
 
     setLoadingPreset(true);
     setErrorMsg('');
-    const tid = notify.loading('Installing 12-step Pro Web Brief...');
+    const tid = notify.loading('Installing 14-step Pro Web Brief...');
     try {
       const { error: delErr } = await supabase
         .from('form_steps')
@@ -265,7 +265,7 @@ export function AdminFormBuilder() {
 
       await loadSteps();
       await refreshConfig();
-      notify.update(tid, 'success', 'Loaded 12-step Web-Only Brief with separate INR & USD pricing!');
+      notify.update(tid, 'success', 'Loaded 14-step Market-Calibrated Web Brief (INR & USD)!');
     } catch (err) {
       const msg = err?.message || 'Unable to load preset.';
       setErrorMsg(msg);
@@ -448,10 +448,10 @@ export function AdminFormBuilder() {
             disabled={loadingPreset}
             onClick={handleLoadProWebPreset}
             className="p-btn px-4 py-2.5 text-[13px] w-full sm:w-auto disabled:opacity-60"
-            title="Loads all 12 web-only quotation steps with separate India INR and International USD pricing"
+            title="Loads all 14 web-only quotation steps with 2025–2026 market-calibrated INR & USD pricing"
           >
             {loadingPreset ? <Loader2 className="w-4 h-4 animate-spin text-[#ff5a00]" /> : <Wand2 className="w-4 h-4 text-[#ff5a00]" />}
-            <span>{loadingPreset ? 'Loading...' : 'Load Pro Web Brief (12 Steps)'}</span>
+            <span>{loadingPreset ? 'Loading...' : 'Load Pro Web Brief (14 Steps)'}</span>
           </button>
 
           <div className="relative w-full sm:w-auto">
