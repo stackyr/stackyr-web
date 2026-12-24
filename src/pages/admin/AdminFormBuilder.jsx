@@ -12,62 +12,32 @@ import {
   X,
   UploadCloud,
   SlidersHorizontal,
+  UserCheck,
+  Lock,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { useToast } from '../../context/ToastContext';
 import { DynamicIcon, ICON_OPTIONS } from '../../lib/icons';
+import {
+  INPUT_TYPES,
+  LIST_OPTION_TYPES,
+  DEFAULT_BUDGET_OPTS,
+  DEFAULT_UPLOAD_OPTS,
+  getNormalizedContactFields,
+  defaultOptionsForType,
+} from '../../lib/formDefaults';
 import { WaterCard } from '../../components/WaterCard';
 
-const INPUT_TYPES = [
-  { value: 'cards', label: 'Selectable Cards', desc: 'Visual grid cards with icons & pricing' },
-  { value: 'multi_chips', label: 'Multi-Select Chips', desc: 'Feature toggles with additive cost' },
-  { value: 'budget_timeline', label: 'Budget Slider & Timeline', desc: 'Custom min/max range & timeline pills' },
-  { value: 'file_upload', label: 'File Upload & URL', desc: 'Drag-and-drop files + reference URL' },
-  { value: 'contact_group', label: 'Contact Details Block', desc: 'Name, locked email, phone & notes' },
-  { value: 'text', label: 'Short Text Input', desc: 'Single-line answer field' },
-  { value: 'textarea', label: 'Long Textarea', desc: 'Multi-line project description' },
-  { value: 'select', label: 'Dropdown Select', desc: 'Compact dropdown option list' },
+const SUB_FIELD_TYPES = [
+  { value: 'text', label: 'Text' },
+  { value: 'phone', label: 'Phone / WhatsApp' },
+  { value: 'email', label: 'Email' },
+  { value: 'number', label: 'Number' },
+  { value: 'url', label: 'URL' },
+  { value: 'date', label: 'Date' },
+  { value: 'textarea', label: 'Long Text' },
 ];
-
-const DEFAULT_BUDGET_OPTS = {
-  minBudget: 1500,
-  maxBudget: 15000,
-  stepBudget: 500,
-  defaultBudget: 3500,
-  timelines: ['ASAP (1–2 Weeks)', '2–4 Weeks', '1–2 Months', 'Flexible'],
-};
-
-const DEFAULT_UPLOAD_OPTS = {
-  placeholder: 'https://your-reference.com',
-  maxSizeMB: 10,
-  accepted: 'PDF, PNG, JPG, FIG, or DOCX',
-};
-
-function defaultOptionsForType(type) {
-  if (type === 'cards') {
-    return [
-      { value: 'option_1', label: 'Option 1', desc: 'Describe this choice...', icon: 'Globe', price: 1500, fullWidth: false },
-      { value: 'option_2', label: 'Option 2', desc: 'Describe this choice...', icon: 'Sparkles', price: 2500, fullWidth: false },
-    ];
-  }
-  if (type === 'multi_chips') {
-    return [
-      { value: 'Feature A', label: 'Feature A', icon: 'Zap', cost: 300 },
-      { value: 'Feature B', label: 'Feature B', icon: 'ShieldCheck', cost: 500 },
-    ];
-  }
-  if (type === 'select') {
-    return [
-      { value: 'choice_1', label: 'Choice 1' },
-      { value: 'choice_2', label: 'Choice 2' },
-    ];
-  }
-  if (type === 'budget_timeline') return { ...DEFAULT_BUDGET_OPTS };
-  if (type === 'file_upload') return { ...DEFAULT_UPLOAD_OPTS };
-  if (type === 'text' || type === 'textarea') return { placeholder: 'Type your answer...' };
-  return {};
-}
 
 export function AdminFormBuilder() {
   const { refreshConfig } = useSiteConfig();
@@ -84,7 +54,7 @@ export function AdminFormBuilder() {
     if (!step) return null;
     const type = step.input_type || 'text';
     let opts = step.options;
-    if (['cards', 'multi_chips', 'select'].includes(type)) {
+    if (LIST_OPTION_TYPES.includes(type)) {
       opts = Array.isArray(opts) ? opts : [];
     } else if (type === 'budget_timeline') {
       opts = {
@@ -94,8 +64,13 @@ export function AdminFormBuilder() {
       };
     } else if (type === 'file_upload') {
       opts = { ...DEFAULT_UPLOAD_OPTS, ...(opts && !Array.isArray(opts) ? opts : {}) };
+    } else if (type === 'contact_group') {
+      opts = {
+        ...(opts && !Array.isArray(opts) ? opts : {}),
+        fields: getNormalizedContactFields(opts),
+      };
     } else {
-      opts = opts && !Array.isArray(opts) ? opts : { placeholder: '' };
+      opts = opts && !Array.isArray(opts) ? opts : defaultOptionsForType(type);
     }
     return { ...step, options: opts };
   };
@@ -142,12 +117,19 @@ export function AdminFormBuilder() {
     const defaultPrompts = {
       cards: 'Which option fits your project best?',
       multi_chips: 'Select all features you want included:',
+      radio: 'Choose the option that best describes your need:',
+      select: 'Pick an option from the dropdown:',
       budget_timeline: 'What is your target budget and launch timeline?',
       file_upload: 'Have any reference files or links to share?',
       contact_group: 'Where should we send your quote & updates?',
       text: 'What is your project or brand name?',
       textarea: 'Tell us more about your project goals:',
-      select: 'Pick an option from the dropdown:',
+      email: 'What is the best email to reach you?',
+      phone: 'What is your WhatsApp / phone number?',
+      number: 'How many pages or screens do you need?',
+      url: 'Share your current website or inspiration link:',
+      date: 'When would you ideally like to launch?',
+      checkbox: 'Please confirm before submitting:',
     };
 
     const { data, error } = await supabase
@@ -283,16 +265,17 @@ export function AdminFormBuilder() {
     }
   };
 
-  const isArrayOptions = ['cards', 'multi_chips', 'select'].includes(draft?.input_type);
+  const isListOptions = LIST_OPTION_TYPES.includes(draft?.input_type);
   const optionsArray = Array.isArray(draft?.options) ? draft.options : [];
   const objOptions = !Array.isArray(draft?.options) && draft?.options ? draft.options : {};
+  const contactFields = draft?.input_type === 'contact_group' ? getNormalizedContactFields(draft.options) : [];
 
-  // Options CRUD + Reorder
+  // List options CRUD + reorder
   const addOption = () => {
     const suffix = Date.now().toString().slice(-3);
     const nextItem =
-      draft?.input_type === 'select'
-        ? { value: `choice_${suffix}`, label: 'New Option' }
+      draft?.input_type === 'select' || draft?.input_type === 'radio'
+        ? { value: `choice_${suffix}`, label: 'New Option', desc: '' }
         : draft?.input_type === 'multi_chips'
           ? { value: `Feature ${suffix}`, label: 'New Feature', icon: 'Sparkles', cost: 250 }
           : { value: `option_${suffix}`, label: 'New Card Option', desc: 'Short description...', icon: 'Sparkles', price: 0, fullWidth: false };
@@ -327,28 +310,66 @@ export function AdminFormBuilder() {
     }));
   };
 
-  // Timeline helpers for budget_timeline
+  // Contact Group sub-fields CRUD + reorder (every single field editable: Show/Hide, Required/Optional, Label, Placeholder!)
+  const updateContactField = (idx, patch) => {
+    setDraft((prev) => {
+      const next = getNormalizedContactFields(prev.options).map((f, i) =>
+        i === idx ? { ...f, ...patch } : f
+      );
+      return { ...prev, options: { ...objOptions, fields: next } };
+    });
+  };
+
+  const addContactField = () => {
+    const suffix = Date.now().toString().slice(-3);
+    const next = [
+      ...contactFields,
+      {
+        key: `custom_field_${suffix}`,
+        label: 'Company / Brand Name',
+        type: 'text',
+        placeholder: 'Enter details...',
+        enabled: true,
+        required: false,
+        locked: false,
+      },
+    ];
+    setDraft((prev) => ({ ...prev, options: { ...objOptions, fields: next } }));
+  };
+
+  const moveContactField = (idx, dir) => {
+    const arr = [...contactFields];
+    const target = idx + dir;
+    if (target < 0 || target >= arr.length) return;
+    [arr[idx], arr[target]] = [arr[target], arr[idx]];
+    setDraft((prev) => ({ ...prev, options: { ...objOptions, fields: arr } }));
+  };
+
+  const removeContactField = (idx) => {
+    const f = contactFields[idx];
+    if (f?.key === 'contact_email') {
+      notify.error('Email field cannot be removed (needed for order tracking). You can toggle Lock or rename it.');
+      return;
+    }
+    const next = contactFields.filter((_, i) => i !== idx);
+    setDraft((prev) => ({ ...prev, options: { ...objOptions, fields: next } }));
+  };
+
+  // Timeline helpers
   const addTimeline = () => {
     const clean = newTimelineText.trim();
     if (!clean) return;
     const current = Array.isArray(objOptions.timelines) ? objOptions.timelines : [];
     if (current.includes(clean)) return;
-    setDraft((prev) => ({
-      ...prev,
-      options: { ...objOptions, timelines: [...current, clean] },
-    }));
+    setDraft((prev) => ({ ...prev, options: { ...objOptions, timelines: [...current, clean] } }));
     setNewTimelineText('');
   };
 
   const removeTimeline = (idx) => {
     const current = Array.isArray(objOptions.timelines) ? objOptions.timelines : [];
-    setDraft((prev) => ({
-      ...prev,
-      options: { ...objOptions, timelines: current.filter((_, i) => i !== idx) },
-    }));
+    setDraft((prev) => ({ ...prev, options: { ...objOptions, timelines: current.filter((_, i) => i !== idx) } }));
   };
 
-  // Conditional branch value suggestions from parent step
   const parentStep = steps.find((s) => s.step_key === draft?.depends_on_key);
   const parentOptions = Array.isArray(parentStep?.options) ? parentStep.options : [];
 
@@ -361,7 +382,7 @@ export function AdminFormBuilder() {
             Form <span className="text-[#ff5a00]">Builder</span>
           </h1>
           <p className="text-[14px] text-[var(--muted)] mt-1">
-            Add, reorder, duplicate, or rebuild every AI Order Studio question, option, slider, and condition from scratch.
+            Full control over every step, input type, sub-field (Name, Email, WhatsApp, Notes + custom), labels, placeholders &amp; Required/Optional rules.
           </p>
         </div>
 
@@ -378,9 +399,9 @@ export function AdminFormBuilder() {
           {addMenuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setAddMenuOpen(false)} />
-              <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-2xl bg-[var(--card)] border border-[var(--line)] shadow-2xl p-2 flex flex-col gap-1">
+              <div className="absolute right-0 top-full mt-2 z-50 w-72 max-h-[68dvh] overflow-y-auto rounded-2xl bg-[var(--card)] border border-[var(--line)] shadow-2xl p-2 flex flex-col gap-0.5">
                 <p className="px-3 py-1 font-mono text-[10.5px] uppercase tracking-wider text-[var(--dim)]">
-                  Choose Step Input Type
+                  Choose Input Type ({INPUT_TYPES.length})
                 </p>
                 {INPUT_TYPES.map((t) => (
                   <button
@@ -389,7 +410,7 @@ export function AdminFormBuilder() {
                     onClick={() => handleAddStep(t.value)}
                     className="text-left px-3 py-2 rounded-xl hover:bg-[var(--bg-elev)] cursor-pointer transition-colors"
                   >
-                    <p className="text-[13.5px] font-semibold text-[var(--text)]">{t.label}</p>
+                    <p className="text-[13px] font-semibold text-[var(--text)]">{t.label}</p>
                     <p className="text-[11px] text-[var(--muted)]">{t.desc}</p>
                   </button>
                 ))}
@@ -408,11 +429,9 @@ export function AdminFormBuilder() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* LEFT: Step Queue */}
         <div className="xl:col-span-4 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)]">
-              Steps ({steps.length})
-            </span>
-          </div>
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--dim)] px-1">
+            Steps ({steps.length})
+          </span>
 
           {steps.length === 0 ? (
             <WaterCard interactive={false} className="p-8 text-center text-[var(--muted)] gap-3 items-center">
@@ -445,59 +464,41 @@ export function AdminFormBuilder() {
                           {step.step_key}
                         </span>
                         {step.depends_on_key && (
-                          <GitBranch className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0" title={`Shows when ${step.depends_on_key}=${step.depends_on_value}`} />
+                          <GitBranch className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0" />
                         )}
+                        <span className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold ${
+                          step.is_required
+                            ? 'bg-amber-500/15 text-amber-400'
+                            : 'bg-[var(--card-2)] text-[var(--dim)]'
+                        }`}>
+                          {step.is_required ? 'Required' : 'Optional'}
+                        </span>
                         {!step.is_active && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-semibold">
+                          <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[9.5px] font-semibold">
                             Hidden
                           </span>
                         )}
                       </div>
-                      <p className="text-[12.5px] text-[var(--muted)] truncate mt-1.5">
-                        {step.prompt}
-                      </p>
-                      <span className="inline-block font-mono text-[10px] uppercase tracking-wider text-[var(--dim)] mt-1">
+                      <p className="text-[12.5px] text-[var(--muted)] truncate mt-1.5">{step.prompt}</p>
+                      <span className="inline-block font-mono text-[10px] uppercase tracking-wider text-[var(--dim)] mt-0.5">
                         {step.input_type.replace('_', ' ')}
-                        {step.is_required ? ' · Required' : ''}
                       </span>
                     </div>
 
                     <div className="flex flex-col gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => handleMove(idx, -1)}
-                          className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer hover:border-[#ff5a00]/50"
-                          aria-label="Move up"
-                        >
+                        <button type="button" disabled={idx === 0} onClick={() => handleMove(idx, -1)} className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer" aria-label="Move up">
                           <ArrowUp className="w-3 h-3" />
                         </button>
-                        <button
-                          type="button"
-                          disabled={idx === steps.length - 1}
-                          onClick={() => handleMove(idx, 1)}
-                          className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer hover:border-[#ff5a00]/50"
-                          aria-label="Move down"
-                        >
+                        <button type="button" disabled={idx === steps.length - 1} onClick={() => handleMove(idx, 1)} className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer" aria-label="Move down">
                           <ArrowDown className="w-3 h-3" />
                         </button>
                       </div>
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicateStep(step)}
-                          className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center cursor-pointer hover:border-[#ff5a00]/50 text-[var(--muted)] hover:text-[#ff8a3d]"
-                          aria-label="Duplicate step"
-                        >
+                        <button type="button" onClick={() => handleDuplicateStep(step)} className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] inline-flex items-center justify-center cursor-pointer text-[var(--muted)] hover:text-[#ff8a3d]" aria-label="Duplicate step">
                           <Copy className="w-3 h-3" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(step)}
-                          className="w-7 h-7 rounded-full border border-rose-500/25 bg-rose-500/10 inline-flex items-center justify-center cursor-pointer text-rose-400 hover:bg-rose-500/20"
-                          aria-label="Delete step"
-                        >
+                        <button type="button" onClick={() => handleDelete(step)} className="w-7 h-7 rounded-full border border-rose-500/25 bg-rose-500/10 inline-flex items-center justify-center cursor-pointer text-rose-400 hover:bg-rose-500/20" aria-label="Delete step">
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
@@ -509,11 +510,43 @@ export function AdminFormBuilder() {
           )}
         </div>
 
-        {/* RIGHT: Full From-Scratch Editor + Live Preview */}
+        {/* RIGHT: Editor + Live Preview */}
         {draft && (
           <div className="xl:col-span-8 flex flex-col gap-5">
             <WaterCard as="form" onSubmit={handleSave} variant="lg" interactive={false} className="p-5 sm:p-6 gap-5">
-              {/* Step Core Fields */}
+              {/* Prominent Required / Optional + Visibility Switch */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+                <div className="inline-flex p-1 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]">
+                  {[
+                    { val: true, label: 'Required' },
+                    { val: false, label: 'Optional' },
+                  ].map((opt) => (
+                    <button
+                      key={String(opt.val)}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, is_required: opt.val })}
+                      className={`px-4 py-1.5 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                        Boolean(draft.is_required) === opt.val
+                          ? 'bg-[#ff5a00] text-[#140800]'
+                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="inline-flex items-center gap-2 cursor-pointer px-3.5 py-1.5 rounded-full bg-[var(--bg-elev)] border border-[var(--line)] text-[12.5px] font-medium">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.is_active)}
+                    onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })}
+                    className="w-4 h-4 accent-[#ff5a00]"
+                  />
+                  <span>{draft.is_active ? 'Visible in Order Form' : 'Hidden'}</span>
+                </label>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1.5">
                   <span className="font-label text-label-sm">Step Key (Unique ID)</span>
@@ -522,7 +555,6 @@ export function AdminFormBuilder() {
                     required
                     value={draft.step_key}
                     onChange={(e) => setDraft({ ...draft, step_key: e.target.value })}
-                    placeholder="e.g. project_type"
                     className="glass-input px-4 py-2.5 font-mono text-[13.5px]"
                   />
                 </label>
@@ -542,9 +574,7 @@ export function AdminFormBuilder() {
                     className="glass-input px-4 py-2.5 text-[14px]"
                   >
                     {INPUT_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
+                      <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
                 </label>
@@ -557,7 +587,6 @@ export function AdminFormBuilder() {
                   required
                   value={draft.prompt}
                   onChange={(e) => setDraft({ ...draft, prompt: e.target.value })}
-                  placeholder="Ask your client anything..."
                   className="glass-input px-4 py-2.5 text-[15px]"
                 />
               </label>
@@ -568,12 +597,11 @@ export function AdminFormBuilder() {
                   type="text"
                   value={draft.helper_text || ''}
                   onChange={(e) => setDraft({ ...draft, helper_text: e.target.value })}
-                  placeholder="Short guidance shown under the question..."
                   className="glass-input px-4 py-2.5 text-[14px]"
                 />
               </label>
 
-              {/* Smart Conditional Logic */}
+              {/* Smart Conditional Branching */}
               <div className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-3">
                 <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text)]">
                   <GitBranch className="w-4 h-4 text-[#ff8a3d]" />
@@ -588,16 +616,11 @@ export function AdminFormBuilder() {
                       className="glass-input px-3.5 py-2 text-[13.5px]"
                     >
                       <option value="">Always show (no condition)</option>
-                      {steps
-                        .filter((s) => s.id !== draft.id)
-                        .map((s) => (
-                          <option key={s.id} value={s.step_key}>
-                            {s.step_key}
-                          </option>
-                        ))}
+                      {steps.filter((s) => s.id !== draft.id).map((s) => (
+                        <option key={s.id} value={s.step_key}>{s.step_key}</option>
+                      ))}
                     </select>
                   </label>
-
                   <label className="flex flex-col gap-1">
                     <span className="text-[11.5px] text-[var(--muted)]">Equals Answer Value</span>
                     {parentOptions.length > 0 ? (
@@ -627,17 +650,163 @@ export function AdminFormBuilder() {
                 </div>
               </div>
 
-              {/* OPTIONS EDITOR: cards / multi_chips / select */}
-              {isArrayOptions && (
+              {/* ============ FULL CONTACT DETAILS SUB-FIELDS EDITOR ============ */}
+              {draft.input_type === 'contact_group' && (
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="w-4 h-4 text-[#ff8a3d]" />
+                      <span className="font-semibold text-[14.5px] text-[var(--text)]">
+                        Contact Fields ({contactFields.length}) — Every Field Editable
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addContactField}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ff5a00]/15 border border-[#ff5a00]/35 text-[#ff8a3d] text-[12.5px] font-semibold cursor-pointer hover:bg-[#ff5a00]/25"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Custom Field</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    {contactFields.map((f, idx) => (
+                      <div key={idx} className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[11.5px] font-bold text-[#ff8a3d]">{f.key}</span>
+                            {f.locked && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--line)] text-[10.5px] text-[var(--muted)]">
+                                <Lock className="w-2.5 h-2.5" /> Account Locked
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveContactField(idx, -1)}
+                              className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === contactFields.length - 1}
+                              onClick={() => moveContactField(idx, 1)}
+                              className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            {f.key !== 'contact_email' && (
+                              <button
+                                type="button"
+                                onClick={() => removeContactField(idx)}
+                                className="w-7 h-7 rounded-full bg-rose-500/10 border border-rose-500/25 inline-flex items-center justify-center text-rose-400 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[11px] text-[var(--dim)]">Field Label</span>
+                            <input
+                              type="text"
+                              value={f.label || ''}
+                              onChange={(e) => updateContactField(idx, { label: e.target.value })}
+                              className="glass-input px-3 py-1.5 text-[13px]"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[11px] text-[var(--dim)]">Field Key</span>
+                            <input
+                              type="text"
+                              disabled={['contact_name', 'contact_email', 'contact_phone', 'project_notes'].includes(f.key)}
+                              value={f.key || ''}
+                              onChange={(e) =>
+                                updateContactField(idx, {
+                                  key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+                                })
+                              }
+                              className="glass-input px-3 py-1.5 font-mono text-[12.5px] disabled:opacity-60"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="text-[11px] text-[var(--dim)]">Input Type</span>
+                            <select
+                              disabled={f.key === 'contact_email'}
+                              value={f.type || 'text'}
+                              onChange={(e) => updateContactField(idx, { type: e.target.value })}
+                              className="glass-input px-3 py-1.5 text-[13px] disabled:opacity-60"
+                            >
+                              {SUB_FIELD_TYPES.map((st) => (
+                                <option key={st.value} value={st.value}>{st.label}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[11px] text-[var(--dim)]">Placeholder</span>
+                          <input
+                            type="text"
+                            value={f.placeholder || ''}
+                            onChange={(e) => updateContactField(idx, { placeholder: e.target.value })}
+                            className="glass-input px-3 py-1.5 text-[13px]"
+                          />
+                        </label>
+
+                        {/* Individual Show/Hide & Required/Optional toggles for THIS field */}
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <label className="inline-flex items-center gap-2 text-[12.5px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={f.key === 'contact_email'}
+                              checked={f.enabled !== false}
+                              onChange={(e) => updateContactField(idx, { enabled: e.target.checked })}
+                              className="w-4 h-4 accent-[#ff5a00]"
+                            />
+                            <span>Show Field</span>
+                          </label>
+
+                          <div className="inline-flex p-0.5 rounded-full bg-[var(--card)] border border-[var(--line)]">
+                            {[
+                              { val: true, label: 'Required' },
+                              { val: false, label: 'Optional' },
+                            ].map((opt) => (
+                              <button
+                                key={String(opt.val)}
+                                type="button"
+                                disabled={f.key === 'contact_email'}
+                                onClick={() => updateContactField(idx, { required: opt.val })}
+                                className={`px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer disabled:opacity-60 transition-colors ${
+                                  Boolean(f.required) === opt.val
+                                    ? 'bg-[#ff5a00] text-[#140800]'
+                                    : 'text-[var(--muted)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ============ LIST OPTIONS EDITOR: cards / multi_chips / radio / select ============ */}
+              {isListOptions && (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[14.5px] text-[var(--text)]">
-                      {draft.input_type === 'cards'
-                        ? 'Selectable Cards'
-                        : draft.input_type === 'multi_chips'
-                          ? 'Feature Chips'
-                          : 'Dropdown Options'}{' '}
-                      ({optionsArray.length})
+                      Options ({optionsArray.length})
                     </span>
                     <button
                       type="button"
@@ -651,45 +820,25 @@ export function AdminFormBuilder() {
 
                   {optionsArray.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-[var(--line)] p-6 text-center text-[13px] text-[var(--muted)]">
-                      No options yet. Click <strong>Add Option</strong> to create your first choice.
+                      No options yet. Click <strong>Add Option</strong> to create choices.
                     </div>
                   ) : (
                     <div className="flex flex-col gap-3">
                       {optionsArray.map((opt, idx) => (
-                        <div
-                          key={idx}
-                          className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-3"
-                        >
+                        <div key={idx} className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-3">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-2 font-mono text-[11.5px] text-[var(--muted)]">
                               <DynamicIcon name={opt.icon || 'Sparkles'} className="w-4 h-4 text-[#ff8a3d]" />
                               Option #{idx + 1}
                             </span>
                             <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={idx === 0}
-                                onClick={() => moveOption(idx, -1)}
-                                className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                                aria-label="Move option up"
-                              >
+                              <button type="button" disabled={idx === 0} onClick={() => moveOption(idx, -1)} className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer">
                                 <ArrowUp className="w-3 h-3" />
                               </button>
-                              <button
-                                type="button"
-                                disabled={idx === optionsArray.length - 1}
-                                onClick={() => moveOption(idx, 1)}
-                                className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                                aria-label="Move option down"
-                              >
+                              <button type="button" disabled={idx === optionsArray.length - 1} onClick={() => moveOption(idx, 1)} className="w-7 h-7 rounded-full border border-[var(--line)] bg-[var(--card)] inline-flex items-center justify-center disabled:opacity-30 cursor-pointer">
                                 <ArrowDown className="w-3 h-3" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => removeOption(idx)}
-                                className="w-7 h-7 rounded-full bg-rose-500/10 border border-rose-500/25 inline-flex items-center justify-center text-rose-400 cursor-pointer hover:bg-rose-500/20"
-                                aria-label="Delete option"
-                              >
+                              <button type="button" onClick={() => removeOption(idx)} className="w-7 h-7 rounded-full bg-rose-500/10 border border-rose-500/25 inline-flex items-center justify-center text-rose-400 cursor-pointer">
                                 <Trash2 className="w-3 h-3" />
                               </button>
                             </div>
@@ -698,54 +847,29 @@ export function AdminFormBuilder() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <label className="flex flex-col gap-1">
                               <span className="text-[11px] text-[var(--dim)]">Display Label</span>
-                              <input
-                                type="text"
-                                value={opt.label || ''}
-                                onChange={(e) => updateOption(idx, 'label', e.target.value)}
-                                placeholder="e.g. Business Website"
-                                className="glass-input px-3 py-2 text-[13.5px]"
-                              />
+                              <input type="text" value={opt.label || ''} onChange={(e) => updateOption(idx, 'label', e.target.value)} className="glass-input px-3 py-2 text-[13.5px]" />
                             </label>
                             <label className="flex flex-col gap-1">
                               <span className="text-[11px] text-[var(--dim)]">Saved Value Key</span>
-                              <input
-                                type="text"
-                                value={opt.value || ''}
-                                onChange={(e) => updateOption(idx, 'value', e.target.value)}
-                                placeholder="e.g. business-website"
-                                className="glass-input px-3 py-2 font-mono text-[13px]"
-                              />
+                              <input type="text" value={opt.value || ''} onChange={(e) => updateOption(idx, 'value', e.target.value)} className="glass-input px-3 py-2 font-mono text-[13px]" />
                             </label>
                           </div>
 
-                          {draft.input_type === 'cards' && (
+                          {(draft.input_type === 'cards' || draft.input_type === 'radio') && (
                             <label className="flex flex-col gap-1">
-                              <span className="text-[11px] text-[var(--dim)]">Card Description</span>
-                              <input
-                                type="text"
-                                value={opt.desc || ''}
-                                onChange={(e) => updateOption(idx, 'desc', e.target.value)}
-                                placeholder="Short subtitle shown under label..."
-                                className="glass-input px-3 py-2 text-[13.5px]"
-                              />
+                              <span className="text-[11px] text-[var(--dim)]">Description (Optional)</span>
+                              <input type="text" value={opt.desc || ''} onChange={(e) => updateOption(idx, 'desc', e.target.value)} className="glass-input px-3 py-2 text-[13.5px]" />
                             </label>
                           )}
 
-                          {draft.input_type !== 'select' && (
+                          {(draft.input_type === 'cards' || draft.input_type === 'multi_chips') && (
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                               <label className="flex flex-col gap-1">
                                 <span className="text-[11px] text-[var(--dim)]">Icon</span>
-                                <select
-                                  value={opt.icon || 'Sparkles'}
-                                  onChange={(e) => updateOption(idx, 'icon', e.target.value)}
-                                  className="glass-input px-3 py-2 text-[13px]"
-                                >
-                                  {ICON_OPTIONS.map((ic) => (
-                                    <option key={ic} value={ic}>{ic}</option>
-                                  ))}
+                                <select value={opt.icon || 'Sparkles'} onChange={(e) => updateOption(idx, 'icon', e.target.value)} className="glass-input px-3 py-2 text-[13px]">
+                                  {ICON_OPTIONS.map((ic) => <option key={ic} value={ic}>{ic}</option>)}
                                 </select>
                               </label>
-
                               <label className="flex flex-col gap-1">
                                 <span className="text-[11px] text-[var(--dim)]">
                                   {draft.input_type === 'multi_chips' ? 'Add-on Cost ($)' : 'Base Price ($)'}
@@ -754,26 +878,14 @@ export function AdminFormBuilder() {
                                   type="number"
                                   min="0"
                                   value={draft.input_type === 'multi_chips' ? (opt.cost ?? 0) : (opt.price ?? 0)}
-                                  onChange={(e) =>
-                                    updateOption(
-                                      idx,
-                                      draft.input_type === 'multi_chips' ? 'cost' : 'price',
-                                      Number(e.target.value) || 0
-                                    )
-                                  }
+                                  onChange={(e) => updateOption(idx, draft.input_type === 'multi_chips' ? 'cost' : 'price', Number(e.target.value) || 0)}
                                   className="glass-input px-3 py-2 font-mono text-[13px]"
                                 />
                               </label>
-
                               {draft.input_type === 'cards' && (
                                 <label className="inline-flex items-center gap-2 h-10 px-3 rounded-xl border border-[var(--line)] bg-[var(--card)] cursor-pointer text-[12.5px]">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(opt.fullWidth)}
-                                    onChange={(e) => updateOption(idx, 'fullWidth', e.target.checked)}
-                                    className="w-4 h-4 accent-[#ff5a00]"
-                                  />
-                                  <span>Full-Width Card</span>
+                                  <input type="checkbox" checked={Boolean(opt.fullWidth)} onChange={(e) => updateOption(idx, 'fullWidth', e.target.checked)} className="w-4 h-4 accent-[#ff5a00]" />
+                                  <span>Full-Width</span>
                                 </label>
                               )}
                             </div>
@@ -785,13 +897,25 @@ export function AdminFormBuilder() {
                 </div>
               )}
 
-              {/* BUDGET SLIDER & TIMELINE EDITOR */}
+              {/* ============ BUDGET & TIMELINE EDITOR ============ */}
               {draft.input_type === 'budget_timeline' && (
                 <div className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-4">
-                  <div className="flex items-center gap-2 font-semibold text-[14px] text-[var(--text)]">
-                    <SlidersHorizontal className="w-4 h-4 text-[#ff8a3d]" />
-                    <span>Budget Slider Settings</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-[14px]">
+                      <SlidersHorizontal className="w-4 h-4 text-[#ff8a3d]" />
+                      <span>Budget Slider</span>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-[12.5px] cursor-pointer">
+                      <input type="checkbox" checked={objOptions.show_budget !== false} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, show_budget: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                      <span>Show Slider</span>
+                    </label>
                   </div>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] text-[var(--dim)]">Budget Label</span>
+                    <input type="text" value={objOptions.budget_label ?? DEFAULT_BUDGET_OPTS.budget_label} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, budget_label: e.target.value } })} className="glass-input px-3 py-2 text-[13px]" />
+                  </label>
+
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[
                       { key: 'minBudget', label: 'Min ($)' },
@@ -804,124 +928,131 @@ export function AdminFormBuilder() {
                         <input
                           type="number"
                           value={objOptions[f.key] ?? DEFAULT_BUDGET_OPTS[f.key]}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              options: { ...objOptions, [f.key]: Number(e.target.value) || 0 },
-                            }))
-                          }
+                          onChange={(e) => setDraft({ ...draft, options: { ...objOptions, [f.key]: Number(e.target.value) || 0 } })}
                           className="glass-input px-3 py-2 font-mono text-[13px]"
                         />
                       </label>
                     ))}
                   </div>
 
-                  <div className="flex flex-col gap-2 pt-2 border-t border-[var(--line)]">
-                    <span className="text-[12.5px] font-semibold text-[var(--text)]">
-                      Timeline Pill Options
-                    </span>
+                  <div className="flex flex-col gap-3 pt-3 border-t border-[var(--line)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold">Timeline Pills</span>
+                      <div className="flex items-center gap-3 text-[12px]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={objOptions.show_timeline !== false} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, show_timeline: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                          <span>Show</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={Boolean(objOptions.timeline_required)} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, timeline_required: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                          <span>Required</span>
+                        </label>
+                      </div>
+                    </div>
+                    <input type="text" value={objOptions.timeline_label ?? DEFAULT_BUDGET_OPTS.timeline_label} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, timeline_label: e.target.value } })} placeholder="Timeline heading label" className="glass-input px-3 py-2 text-[13px]" />
                     <div className="flex flex-wrap gap-2">
                       {(Array.isArray(objOptions.timelines) ? objOptions.timelines : []).map((tl, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff5a00]/12 border border-[#ff5a00]/30 text-[12.5px] text-[var(--text)]"
-                        >
+                        <span key={i} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff5a00]/12 border border-[#ff5a00]/30 text-[12.5px]">
                           <span>{tl}</span>
-                          <button
-                            type="button"
-                            onClick={() => removeTimeline(i)}
-                            className="text-[var(--muted)] hover:text-rose-400 cursor-pointer"
-                            aria-label={`Remove ${tl}`}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                          <button type="button" onClick={() => removeTimeline(i)} className="text-[var(--muted)] hover:text-rose-400 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
                         </span>
                       ))}
                     </div>
                     <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={newTimelineText}
-                        onChange={(e) => setNewTimelineText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            addTimeline();
-                          }
-                        }}
-                        placeholder="Add timeline e.g. 3–6 Months"
-                        className="glass-input flex-1 px-3 py-2 text-[13px]"
-                      />
-                      <button
-                        type="button"
-                        onClick={addTimeline}
-                        className="p-btn px-4 py-2 shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add</span>
-                      </button>
+                      <input type="text" value={newTimelineText} onChange={(e) => setNewTimelineText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTimeline(); } }} placeholder="Add timeline e.g. 3–6 Months" className="glass-input flex-1 px-3 py-2 text-[13px]" />
+                      <button type="button" onClick={addTimeline} className="p-btn px-4 py-2 shrink-0"><Plus className="w-3.5 h-3.5" /><span>Add</span></button>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* FILE UPLOAD EDITOR */}
+              {/* ============ FILE UPLOAD & URL EDITOR (Both individually Required/Optional!) ============ */}
               {draft.input_type === 'file_upload' && (
-                <div className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)] p-4 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[13.5px]">File Upload Box</span>
+                    <div className="flex items-center gap-3 text-[12px]">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" checked={objOptions.upload_enabled !== false} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, upload_enabled: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                        <span>Show</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" checked={Boolean(objOptions.upload_required)} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, upload_required: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                        <span>Required</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label className="sm:col-span-2 flex flex-col gap-1">
+                      <span className="text-[11px] text-[var(--dim)]">Accepted Formats Label</span>
+                      <input type="text" value={objOptions.accepted || ''} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, accepted: e.target.value } })} className="glass-input px-3 py-2 text-[13px]" />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-[var(--dim)]">Max Size (MB)</span>
+                      <input type="number" min="1" max="50" value={objOptions.maxSizeMB ?? 10} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, maxSizeMB: Number(e.target.value) || 10 } })} className="glass-input px-3 py-2 font-mono text-[13px]" />
+                    </label>
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--line)] flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[13.5px]">Reference URL Field</span>
+                      <div className="flex items-center gap-3 text-[12px]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={objOptions.url_enabled !== false} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, url_enabled: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                          <span>Show</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" checked={Boolean(objOptions.url_required)} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, url_required: e.target.checked } })} className="w-4 h-4 accent-[#ff5a00]" />
+                          <span>Required</span>
+                        </label>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input type="text" value={objOptions.url_label ?? DEFAULT_UPLOAD_OPTS.url_label} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, url_label: e.target.value } })} placeholder="URL field label" className="glass-input px-3 py-2 text-[13px]" />
+                      <input type="text" value={objOptions.placeholder || ''} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, placeholder: e.target.value } })} placeholder="https://linear.app" className="glass-input px-3 py-2 text-[13px]" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ============ SINGLE-INPUT PLACEHOLDER / MIN-MAX / CHECKBOX LABEL ============ */}
+              {['text', 'textarea', 'email', 'phone', 'url'].includes(draft.input_type) && (
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm">Placeholder Text</span>
+                  <input
+                    type="text"
+                    value={objOptions.placeholder || ''}
+                    onChange={(e) => setDraft({ ...draft, options: { ...objOptions, placeholder: e.target.value } })}
+                    className="glass-input px-4 py-2.5 text-[14px]"
+                  />
+                </label>
+              )}
+
+              {draft.input_type === 'number' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--dim)]">Accepted Formats Label</span>
-                    <input
-                      type="text"
-                      value={objOptions.accepted || ''}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, options: { ...objOptions, accepted: e.target.value } }))
-                      }
-                      placeholder="PDF, PNG, FIG, DOCX"
-                      className="glass-input px-3 py-2 text-[13px]"
-                    />
+                    <span className="text-[11px] text-[var(--dim)]">Placeholder</span>
+                    <input type="text" value={objOptions.placeholder || ''} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, placeholder: e.target.value } })} className="glass-input px-3 py-2 text-[13px]" />
                   </label>
                   <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--dim)]">Max File Size (MB)</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="50"
-                      value={objOptions.maxSizeMB ?? 10}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          options: { ...objOptions, maxSizeMB: Number(e.target.value) || 10 },
-                        }))
-                      }
-                      className="glass-input px-3 py-2 font-mono text-[13px]"
-                    />
+                    <span className="text-[11px] text-[var(--dim)]">Min (Optional)</span>
+                    <input type="number" value={objOptions.min ?? ''} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, min: e.target.value } })} className="glass-input px-3 py-2 font-mono text-[13px]" />
                   </label>
                   <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--dim)]">URL Placeholder</span>
-                    <input
-                      type="text"
-                      value={objOptions.placeholder || ''}
-                      onChange={(e) =>
-                        setDraft((prev) => ({ ...prev, options: { ...objOptions, placeholder: e.target.value } }))
-                      }
-                      placeholder="https://linear.app"
-                      className="glass-input px-3 py-2 text-[13px]"
-                    />
+                    <span className="text-[11px] text-[var(--dim)]">Max (Optional)</span>
+                    <input type="number" value={objOptions.max ?? ''} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, max: e.target.value } })} className="glass-input px-3 py-2 font-mono text-[13px]" />
                   </label>
                 </div>
               )}
 
-              {/* PLACEHOLDER EDITOR for text / textarea */}
-              {(draft.input_type === 'text' || draft.input_type === 'textarea') && (
+              {draft.input_type === 'checkbox' && (
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm">Input Placeholder Text</span>
+                  <span className="font-label text-label-sm">Checkbox Statement Text</span>
                   <input
                     type="text"
-                    value={objOptions.placeholder || ''}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, options: { ...objOptions, placeholder: e.target.value } }))
-                    }
-                    placeholder="e.g. Type your answer here..."
+                    value={objOptions.checkbox_label || ''}
+                    onChange={(e) => setDraft({ ...draft, options: { ...objOptions, checkbox_label: e.target.value } })}
+                    placeholder="I confirm the details above are accurate."
                     className="glass-input px-4 py-2.5 text-[14px]"
                   />
                 </label>
@@ -929,27 +1060,9 @@ export function AdminFormBuilder() {
 
               {/* Sticky Bottom Save Bar */}
               <div className="sticky bottom-3 z-30 -mx-2 sm:-mx-3 px-4 py-3 rounded-2xl bg-[var(--card)]/95 backdrop-blur-md border border-[var(--line)] shadow-[0_18px_45px_-14px_rgba(0,0,0,0.65)] flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft.is_required)}
-                      onChange={(e) => setDraft({ ...draft, is_required: e.target.checked })}
-                      className="w-4 h-4 rounded accent-[#ff5a00]"
-                    />
-                    <span className="font-label text-label-md">Required</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft.is_active)}
-                      onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })}
-                      className="w-4 h-4 rounded accent-[#ff5a00]"
-                    />
-                    <span className="font-label text-label-md">Active</span>
-                  </label>
-                </div>
-
+                <span className="text-[12.5px] text-[var(--muted)]">
+                  {draft.is_required ? 'Required step' : 'Optional step'} · {draft.is_active ? 'Live' : 'Hidden'}
+                </span>
                 <button
                   type="submit"
                   disabled={saving}
@@ -971,59 +1084,22 @@ export function AdminFormBuilder() {
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div className="rounded-2xl rounded-tl-md bg-[var(--bg-elev)] border border-[var(--line)] px-4 py-3 max-w-xl">
-                  <p className="font-semibold text-[15.5px] text-[var(--text)]">{draft.prompt}</p>
-                  {draft.helper_text && (
-                    <p className="text-[12.5px] text-[var(--muted)] mt-1">{draft.helper_text}</p>
-                  )}
+                  <p className="font-semibold text-[15.5px] text-[var(--text)]">
+                    {draft.prompt}{' '}
+                    {draft.is_required && <span className="text-[#ff5a00]">*</span>}
+                  </p>
+                  {draft.helper_text && <p className="text-[12.5px] text-[var(--muted)] mt-1">{draft.helper_text}</p>}
                 </div>
               </div>
 
-              {draft.input_type === 'cards' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pl-0 sm:pl-13">
-                  {optionsArray.map((opt, idx) => (
-                    <div
-                      key={idx}
-                      className={`rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-3 flex items-start gap-3 ${opt.fullWidth ? 'sm:col-span-2' : ''}`}
-                    >
-                      <DynamicIcon name={opt.icon} className="w-4 h-4 text-[#ff8a3d] shrink-0 mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[13.5px] text-[var(--text)] truncate">{opt.label}</span>
-                          {opt.price > 0 && <span className="font-mono text-[11.5px] text-[#ff8a3d]">${Number(opt.price).toLocaleString()}</span>}
-                        </div>
-                        {opt.desc && <p className="text-[11.5px] text-[var(--muted)] truncate">{opt.desc}</p>}
-                      </div>
+              {draft.input_type === 'contact_group' && (
+                <div className="flex flex-col gap-2">
+                  {contactFields.filter((f) => f.enabled !== false).map((f, i) => (
+                    <div key={i} className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 py-2 flex items-center justify-between text-[12.5px]">
+                      <span>{f.label} {f.required ? <strong className="text-[#ff5a00]">*</strong> : <span className="text-[var(--dim)]">(Optional)</span>}</span>
+                      <span className="font-mono text-[10.5px] text-[var(--dim)]">{f.type}</span>
                     </div>
                   ))}
-                </div>
-              )}
-
-              {draft.input_type === 'multi_chips' && (
-                <div className="flex flex-wrap gap-2 pl-0 sm:pl-13">
-                  {optionsArray.map((opt, idx) => (
-                    <span key={idx} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px]">
-                      <DynamicIcon name={opt.icon} className="w-3.5 h-3.5 text-[#ff8a3d]" />
-                      <span>{opt.label}</span>
-                      {opt.cost > 0 && <span className="font-mono text-[10.5px] text-[var(--muted)]">+${opt.cost}</span>}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {draft.input_type === 'budget_timeline' && (
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 flex flex-col gap-3">
-                  <div className="flex justify-between font-mono text-[12.5px] text-[var(--muted)]">
-                    <span>${Number(objOptions.minBudget ?? 1500).toLocaleString()}</span>
-                    <span className="text-[#ff8a3d] font-bold">Default: ${Number(objOptions.defaultBudget ?? 3500).toLocaleString()}</span>
-                    <span>${Number(objOptions.maxBudget ?? 15000).toLocaleString()}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(Array.isArray(objOptions.timelines) ? objOptions.timelines : []).map((tl, i) => (
-                      <span key={i} className="px-3 py-1 rounded-full border border-[var(--line)] bg-[var(--card)] text-[12px]">
-                        {tl}
-                      </span>
-                    ))}
-                  </div>
                 </div>
               )}
 
@@ -1031,12 +1107,6 @@ export function AdminFormBuilder() {
                 <div className="rounded-2xl border-2 border-dashed border-[#ff5a00]/40 bg-[#ff5a00]/[0.04] p-4 flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
                   <UploadCloud className="w-4 h-4 text-[#ff8a3d]" />
                   <span>{objOptions.accepted || 'PDF, PNG, FIG'} up to {objOptions.maxSizeMB || 10} MB</span>
-                </div>
-              )}
-
-              {(draft.input_type === 'text' || draft.input_type === 'textarea') && (
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 text-[13px] text-[var(--dim)]">
-                  {objOptions.placeholder || 'Type your answer...'}
                 </div>
               )}
             </WaterCard>

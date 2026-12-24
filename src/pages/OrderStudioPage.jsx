@@ -19,12 +19,18 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
 import {
+  isValidEmail,
   isValidName,
   isValidPhone,
   sanitizeSafeUrl,
   sanitizeText,
   validateUploadFile,
 } from '../lib/validation';
+import {
+  DEFAULT_BUDGET_OPTS,
+  DEFAULT_UPLOAD_OPTS,
+  getNormalizedContactFields,
+} from '../lib/formDefaults';
 import { BrandMark } from '../components/BrandMark';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
@@ -342,28 +348,95 @@ export function OrderStudioPage() {
 
   const validateCurrentStep = () => {
     if (!currentStep) return true;
-    if (currentStep.input_type === 'contact_group') {
-      if (!isValidName(answers.contact_name)) {
-        setErrorMsg('Please enter your full name (minimum 2 characters).');
+    const type = currentStep.input_type;
+    const opts = currentStep.options && !Array.isArray(currentStep.options) ? currentStep.options : {};
+
+    if (type === 'contact_group') {
+      const fields = getNormalizedContactFields(currentStep.options).filter((f) => f.enabled !== false);
+      for (const f of fields) {
+        if (f.key === 'contact_email') continue; // Locked to verified auth email
+        const val = String(answers[f.key] ?? '').trim();
+        if (f.required && !val) {
+          setErrorMsg(`${f.label || f.key} is required.`);
+          return false;
+        }
+        if (val && f.key === 'contact_name' && !isValidName(val)) {
+          setErrorMsg(`Please enter a valid ${f.label || 'name'} (minimum 2 characters).`);
+          return false;
+        }
+        if (val && (f.type === 'phone' || f.key === 'contact_phone') && !isValidPhone(val)) {
+          setErrorMsg(`Please enter a valid ${f.label || 'phone / WhatsApp number'} (7–15 digits).`);
+          return false;
+        }
+        if (val && f.type === 'email' && !isValidEmail(val)) {
+          setErrorMsg(`Please enter a valid email for ${f.label || f.key}.`);
+          return false;
+        }
+        if (val && f.type === 'url' && !sanitizeSafeUrl(val)) {
+          setErrorMsg(`Please enter a valid URL for ${f.label || f.key}.`);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (type === 'file_upload') {
+      if (opts.upload_enabled !== false && (opts.upload_required || currentStep.is_required) && attachments.length === 0) {
+        setErrorMsg('Please upload at least one file to continue.');
         return false;
       }
-      if (answers.contact_phone && !isValidPhone(answers.contact_phone)) {
-        setErrorMsg('Please enter a valid phone / WhatsApp number (7–15 digits).');
+      const refUrl = String(answers.reference_url || '').trim();
+      if (opts.url_enabled !== false && opts.url_required && !refUrl) {
+        setErrorMsg(`Please provide ${opts.url_label || 'a reference URL'}.`);
+        return false;
+      }
+      if (refUrl && !sanitizeSafeUrl(refUrl)) {
+        setErrorMsg('Please enter a valid URL starting with https:// or http://.');
         return false;
       }
       return true;
     }
-    if (!currentStep.is_required) return true;
+
+    if (type === 'budget_timeline') {
+      if (opts.show_timeline !== false && opts.timeline_required && !String(answers.timeline || '').trim()) {
+        setErrorMsg(`Please select a ${opts.timeline_label || 'timeline'}.`);
+        return false;
+      }
+      return true;
+    }
+
+    if (type === 'checkbox') {
+      if (currentStep.is_required && !answers[currentStep.step_key]) {
+        setErrorMsg('Please check the box to continue.');
+        return false;
+      }
+      return true;
+    }
+
     const val = answers[currentStep.step_key];
-    if (Array.isArray(val)) {
-      if (val.length === 0) {
+    const strVal = Array.isArray(val) ? '' : String(val ?? '').trim();
+
+    if (currentStep.is_required) {
+      if (Array.isArray(val) && val.length === 0) {
         setErrorMsg('Please select at least one option to continue.');
         return false;
       }
-    } else if (currentStep.input_type === 'budget_timeline') {
-      return true;
-    } else if (!val || String(val).trim() === '') {
-      setErrorMsg('Please select or enter an answer before continuing.');
+      if (!Array.isArray(val) && !strVal) {
+        setErrorMsg('Please select or enter an answer before continuing.');
+        return false;
+      }
+    }
+
+    if (strVal && type === 'email' && !isValidEmail(strVal)) {
+      setErrorMsg('Please enter a valid email address.');
+      return false;
+    }
+    if (strVal && type === 'phone' && !isValidPhone(strVal)) {
+      setErrorMsg('Please enter a valid phone / WhatsApp number (7–15 digits).');
+      return false;
+    }
+    if (strVal && type === 'url' && !sanitizeSafeUrl(strVal)) {
+      setErrorMsg('Please enter a valid URL starting with https:// or http://.');
       return false;
     }
     return true;
@@ -793,7 +866,7 @@ export function OrderStudioPage() {
                       )}
 
                       {currentStep.input_type === 'budget_timeline' && (() => {
-                        const cfg = currentStep.options || {};
+                        const cfg = { ...DEFAULT_BUDGET_OPTS, ...(currentStep.options && !Array.isArray(currentStep.options) ? currentStep.options : {}) };
                         const minB = Number(cfg.minBudget ?? 1500);
                         const maxB = Number(cfg.maxBudget ?? 15000);
                         const stepB = Number(cfg.stepBudget ?? 500);
@@ -802,7 +875,7 @@ export function OrderStudioPage() {
                         );
                         const timelines = Array.isArray(cfg.timelines)
                           ? cfg.timelines
-                          : ['ASAP (1–2 Weeks)', '2–4 Weeks', '1–2 Months', 'Flexible'];
+                          : DEFAULT_BUDGET_OPTS.timelines;
 
                         return (
                           <motion.div
@@ -811,100 +884,112 @@ export function OrderStudioPage() {
                             transition={{ duration: 0.68, delay: 0.56, ease: [0.22, 1, 0.36, 1] }}
                           >
                             <WaterCard variant="lg" interactive={false} className="p-6 gap-6">
-                              <div className="flex flex-col gap-3">
-                                <div className="flex items-center justify-between">
-                                  <label htmlFor="budget-slider" className="font-headline text-title-md">
-                                    Target Budget Range
-                                  </label>
-                                  <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
-                                    ${currentBudget.toLocaleString()}
-                                  </span>
+                              {cfg.show_budget !== false && (
+                                <div className="flex flex-col gap-3">
+                                  <div className="flex items-center justify-between">
+                                    <label htmlFor="budget-slider" className="font-headline text-title-md">
+                                      {cfg.budget_label || 'Target Budget Range'}
+                                    </label>
+                                    <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
+                                      ${currentBudget.toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <input
+                                    id="budget-slider"
+                                    type="range"
+                                    min={minB}
+                                    max={maxB}
+                                    step={stepB}
+                                    value={Math.min(maxB, Math.max(minB, currentBudget))}
+                                    onChange={(e) => setAnswer('budget_amount', Number(e.target.value))}
+                                    className="w-full accent-orange-500 cursor-pointer h-2"
+                                  />
+                                  <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
+                                    <span>${(minB / 1000).toFixed(1)}k</span>
+                                    <span>${Math.round((minB + maxB) / 2000)}k</span>
+                                    <span>${(maxB / 1000).toFixed(0)}k+</span>
+                                  </div>
                                 </div>
-                                <input
-                                  id="budget-slider"
-                                  type="range"
-                                  min={minB}
-                                  max={maxB}
-                                  step={stepB}
-                                  value={Math.min(maxB, Math.max(minB, currentBudget))}
-                                  onChange={(e) => setAnswer('budget_amount', Number(e.target.value))}
-                                  className="w-full accent-orange-500 cursor-pointer h-2"
-                                />
-                                <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
-                                  <span>${(minB / 1000).toFixed(1)}k</span>
-                                  <span>${Math.round((minB + maxB) / 2000)}k</span>
-                                  <span>${(maxB / 1000).toFixed(0)}k+</span>
-                                </div>
-                              </div>
+                              )}
 
-                              <motion.div
-                                initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
-                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                                transition={{ duration: 0.58, delay: 0.82, ease: [0.22, 1, 0.36, 1] }}
-                                className="flex flex-col gap-3"
-                              >
-                                <span className="font-headline text-title-md">Preferred Timeline</span>
-                                <div className="flex flex-wrap gap-2.5">
-                                  {timelines.map((tl, idx) => {
-                                    const selected = (answers.timeline || '2–4 Weeks') === tl;
-                                    return (
-                                      <motion.button
-                                        key={tl}
-                                        type="button"
-                                        initial={{ opacity: 0, y: 12, filter: 'blur(10px)', scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
-                                        transition={{
-                                          duration: 0.58,
-                                          delay: 0.92 + idx * 0.16,
-                                          ease: [0.22, 1, 0.36, 1],
-                                        }}
-                                        onClick={() => setAnswer('timeline', tl)}
-                                        className={`cut-badge px-4 py-2 font-label text-label-md cursor-pointer ${
-                                          selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
-                                        }`}
-                                      >
-                                        {tl}
-                                      </motion.button>
-                                    );
-                                  })}
-                                </div>
-                              </motion.div>
+                              {cfg.show_timeline !== false && (
+                                <motion.div
+                                  initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
+                                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                                  transition={{ duration: 0.58, delay: 0.82, ease: [0.22, 1, 0.36, 1] }}
+                                  className="flex flex-col gap-3"
+                                >
+                                  <span className="font-headline text-title-md">
+                                    {cfg.timeline_label || 'Preferred Timeline'}
+                                    {cfg.timeline_required ? <span className="text-[#ff5a00] ml-1">*</span> : null}
+                                  </span>
+                                  <div className="flex flex-wrap gap-2.5">
+                                    {timelines.map((tl, idx) => {
+                                      const selected = (answers.timeline || '') === tl;
+                                      return (
+                                        <motion.button
+                                          key={tl}
+                                          type="button"
+                                          initial={{ opacity: 0, y: 12, filter: 'blur(10px)', scale: 0.95 }}
+                                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
+                                          transition={{
+                                            duration: 0.58,
+                                            delay: 0.92 + idx * 0.16,
+                                            ease: [0.22, 1, 0.36, 1],
+                                          }}
+                                          onClick={() => setAnswer('timeline', tl)}
+                                          className={`cut-badge px-4 py-2 font-label text-label-md cursor-pointer ${
+                                            selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
+                                          }`}
+                                        >
+                                          {tl}
+                                        </motion.button>
+                                      );
+                                    })}
+                                  </div>
+                                </motion.div>
+                              )}
                             </WaterCard>
                           </motion.div>
                         );
                       })()}
 
-                      {currentStep.input_type === 'file_upload' && (
+                      {currentStep.input_type === 'file_upload' && (() => {
+                        const upCfg = { ...DEFAULT_UPLOAD_OPTS, ...(currentStep.options && !Array.isArray(currentStep.options) ? currentStep.options : {}) };
+                        return (
                         <motion.div
                           initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
                         <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
-                          <label
-                            onDragOver={(e) => e.preventDefault()}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              handleFileUpload(e.dataTransfer.files);
-                            }}
-                            className="rounded-[24px] cursor-pointer border-2 border-dashed border-orange-400/50 bg-orange-500/[0.04] dark:bg-orange-400/[0.06] p-8 text-center flex flex-col items-center gap-2.5 hover:border-orange-500 transition-colors"
-                          >
-                            <div className="drop-orb w-12 h-12 flex items-center justify-center text-orange-600 dark:text-orange-300">
-                              {uploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <UploadCloud className="w-6 h-6" />}
-                            </div>
-                            <p className="font-title text-title-md text-light-on-surface dark:text-white">
-                              {uploading ? 'Uploading files...' : 'Drop logos, briefs, or screenshots here'}
-                            </p>
-                            <p className="font-body text-body-sm text-light-on-surface-variant">
-                              {currentStep.options?.accepted || 'PDF, PNG, FIG, or DOCX'} up to {currentStep.options?.maxSizeMB || 25} MB
-                            </p>
-                            <input
-                              type="file"
-                              multiple
-                              className="hidden"
-                              onChange={(e) => handleFileUpload(e.target.files)}
-                            />
-                          </label>
+                          {upCfg.upload_enabled !== false && (
+                            <label
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                handleFileUpload(e.dataTransfer.files);
+                              }}
+                              className="rounded-[24px] cursor-pointer border-2 border-dashed border-orange-400/50 bg-orange-500/[0.04] dark:bg-orange-400/[0.06] p-8 text-center flex flex-col items-center gap-2.5 hover:border-orange-500 transition-colors"
+                            >
+                              <div className="drop-orb w-12 h-12 flex items-center justify-center text-orange-600 dark:text-orange-300">
+                                {uploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <UploadCloud className="w-6 h-6" />}
+                              </div>
+                              <p className="font-title text-title-md text-light-on-surface dark:text-white">
+                                {uploading ? 'Uploading files...' : (upCfg.upload_label || 'Drop logos, briefs, or screenshots here')}
+                                {upCfg.upload_required ? <span className="text-[#ff5a00] ml-1">*</span> : null}
+                              </p>
+                              <p className="font-body text-body-sm text-light-on-surface-variant">
+                                {upCfg.accepted || 'PDF, PNG, FIG, or DOCX'} up to {upCfg.maxSizeMB || 10} MB
+                              </p>
+                              <input
+                                type="file"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => handleFileUpload(e.target.files)}
+                              />
+                            </label>
+                          )}
 
                           {attachments.length > 0 && (
                             <div className="flex flex-wrap gap-2">
@@ -926,101 +1011,133 @@ export function OrderStudioPage() {
                             </div>
                           )}
 
-                          <motion.label
-                            initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.62, delay: 0.86, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col gap-1.5"
-                          >
-                            <span className="font-label text-label-md">Inspiration or current website URL (optional)</span>
-                            <input
-                              type="url"
-                              value={answers.reference_url || ''}
-                              onChange={(e) => setAnswer('reference_url', e.target.value)}
-                              placeholder={currentStep.options?.placeholder || 'https://linear.app'}
-                              className="glass-input w-full px-4 py-3"
-                            />
-                          </motion.label>
+                          {upCfg.url_enabled !== false && (
+                            <motion.label
+                              initial={{ opacity: 0, y: 12, filter: 'blur(8px)' }}
+                              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                              transition={{ duration: 0.62, delay: 0.86, ease: [0.22, 1, 0.36, 1] }}
+                              className="flex flex-col gap-1.5"
+                            >
+                              <span className="font-label text-label-md">
+                                {upCfg.url_label || 'Inspiration or current website URL'}{' '}
+                                {upCfg.url_required ? <span className="text-[#ff5a00]">*</span> : <span className="text-[var(--dim)] text-[12px]">(Optional)</span>}
+                              </span>
+                              <input
+                                type="url"
+                                required={Boolean(upCfg.url_required)}
+                                value={answers.reference_url || ''}
+                                onChange={(e) => setAnswer('reference_url', e.target.value)}
+                                placeholder={upCfg.placeholder || 'https://linear.app'}
+                                className="glass-input w-full px-4 py-3"
+                              />
+                            </motion.label>
+                          )}
                         </WaterCard>
                         </motion.div>
-                      )}
+                        );
+                      })()}
 
-                      {currentStep.input_type === 'contact_group' && (
+                      {currentStep.input_type === 'contact_group' && (() => {
+                        const cFields = getNormalizedContactFields(currentStep.options).filter((f) => f.enabled !== false);
+                        return (
                         <motion.div
                           initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.62, delay: 0.52, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6 gap-4">
-                          <motion.label
-                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.62, delay: 0.62, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col gap-1.5"
-                          >
-                            <span className="font-label text-label-md">Full Name *</span>
-                            <input
-                              type="text"
-                              required
-                              value={answers.contact_name || ''}
-                              onChange={(e) => setAnswer('contact_name', e.target.value)}
-                              placeholder="Alex Morgan"
-                              className="glass-input w-full px-4 py-3"
-                            />
-                          </motion.label>
-                          <motion.label
-                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.62, delay: 0.8, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col gap-1.5"
-                          >
-                            <span className="font-label text-label-md">Verified Account Email *</span>
-                            <input
-                              type="email"
-                              required
-                              readOnly
-                              value={user?.email || answers.contact_email || ''}
-                              className="glass-input w-full px-4 py-3 opacity-75 cursor-not-allowed"
-                            />
-                            <span className="text-[11.5px] text-[var(--dim)]">
-                              Locked to your signed-in account for order ownership security.
-                            </span>
-                          </motion.label>
-                          <motion.label
-                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.62, delay: 0.98, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col gap-1.5"
-                          >
-                            <span className="font-label text-label-md">WhatsApp / Phone</span>
-                            <input
-                              type="tel"
-                              value={answers.contact_phone || ''}
-                              onChange={(e) => setAnswer('contact_phone', e.target.value)}
-                              placeholder="+1 (415) 000-0000"
-                              className="glass-input w-full px-4 py-3"
-                            />
-                          </motion.label>
-                          <motion.label
-                            initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
-                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.62, delay: 1.16, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col gap-1.5"
-                          >
-                            <span className="font-label text-label-md">Additional Project Notes (Optional)</span>
-                            <textarea
-                              rows={3}
-                              value={answers.project_notes || ''}
-                              onChange={(e) => setAnswer('project_notes', e.target.value)}
-                              placeholder="Share any key goals, integrations, or launch details..."
-                              className="glass-input w-full px-4 py-3"
-                            />
-                          </motion.label>
+                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-4">
+                          {cFields.map((f, idx) => {
+                            const isEmailLocked = f.key === 'contact_email';
+                            return (
+                              <motion.label
+                                key={f.key || idx}
+                                initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                                transition={{ duration: 0.62, delay: 0.6 + idx * 0.16, ease: [0.22, 1, 0.36, 1] }}
+                                className="flex flex-col gap-1.5"
+                              >
+                                <span className="font-label text-label-md">
+                                  {f.label || f.key}{' '}
+                                  {f.required || isEmailLocked ? (
+                                    <span className="text-[#ff5a00]">*</span>
+                                  ) : (
+                                    <span className="text-[var(--dim)] text-[12px]">(Optional)</span>
+                                  )}
+                                </span>
+                                {isEmailLocked ? (
+                                  <>
+                                    <input
+                                      type="email"
+                                      required
+                                      readOnly
+                                      value={user?.email || answers.contact_email || ''}
+                                      className="glass-input w-full px-4 py-3 opacity-75 cursor-not-allowed"
+                                    />
+                                    <span className="text-[11.5px] text-[var(--dim)]">
+                                      Locked to your signed-in account for order ownership security.
+                                    </span>
+                                  </>
+                                ) : f.type === 'textarea' ? (
+                                  <textarea
+                                    rows={3}
+                                    required={Boolean(f.required)}
+                                    value={answers[f.key] || ''}
+                                    onChange={(e) => setAnswer(f.key, e.target.value)}
+                                    placeholder={f.placeholder || ''}
+                                    className="glass-input w-full px-4 py-3"
+                                  />
+                                ) : (
+                                  <input
+                                    type={f.type === 'phone' ? 'tel' : (f.type || 'text')}
+                                    required={Boolean(f.required)}
+                                    value={answers[f.key] || ''}
+                                    onChange={(e) => setAnswer(f.key, e.target.value)}
+                                    placeholder={f.placeholder || ''}
+                                    className="glass-input w-full px-4 py-3"
+                                  />
+                                )}
+                              </motion.label>
+                            );
+                          })}
                         </WaterCard>
                         </motion.div>
+                        );
+                      })()}
+
+                      {currentStep.input_type === 'radio' && (
+                        <div className="flex flex-col gap-3">
+                          {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
+                            const selected = answers[currentStep.step_key] === opt.value;
+                            return (
+                              <motion.button
+                                key={idx}
+                                type="button"
+                                initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
+                                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                                transition={{ duration: 0.6, delay: 0.56 + idx * 0.16, ease: [0.22, 1, 0.36, 1] }}
+                                onClick={() => setAnswer(currentStep.step_key, opt.value)}
+                                className={`text-left rounded-2xl border p-4 flex items-start gap-3 cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'bg-[#ff5a00]/12 border-[#ff5a00] text-[var(--text)]'
+                                    : 'bg-[var(--card)] border-[var(--line)] hover:border-[var(--line-hover)]'
+                                }`}
+                              >
+                                <span className={`w-5 h-5 rounded-full border-2 mt-0.5 shrink-0 flex items-center justify-center ${
+                                  selected ? 'border-[#ff5a00]' : 'border-[var(--muted)]'
+                                }`}>
+                                  {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a00]" />}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block font-semibold text-[14.5px] text-[var(--text)]">{opt.label}</span>
+                                  {opt.desc && <span className="block text-[12.5px] text-[var(--muted)] mt-0.5">{opt.desc}</span>}
+                                </span>
+                              </motion.button>
+                            );
+                          })}
+                        </div>
                       )}
 
-                      {currentStep.input_type === 'text' && (
+                      {['text', 'email', 'phone', 'url', 'number', 'date'].includes(currentStep.input_type) && (
                         <motion.div
                           initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
@@ -1028,12 +1145,34 @@ export function OrderStudioPage() {
                         >
                         <WaterCard variant="lg" interactive={false} className="p-6">
                           <input
-                            type="text"
+                            type={currentStep.input_type === 'phone' ? 'tel' : currentStep.input_type}
+                            min={currentStep.input_type === 'number' && currentStep.options?.min !== '' ? currentStep.options?.min : undefined}
+                            max={currentStep.input_type === 'number' && currentStep.options?.max !== '' ? currentStep.options?.max : undefined}
                             value={answers[currentStep.step_key] || ''}
                             onChange={(e) => setAnswer(currentStep.step_key, e.target.value)}
                             placeholder={currentStep.options?.placeholder || 'Type your answer...'}
                             className="glass-input w-full px-4 py-3"
                           />
+                        </WaterCard>
+                        </motion.div>
+                      )}
+
+                      {currentStep.input_type === 'checkbox' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
+                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                          transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                        <WaterCard variant="lg" interactive={false} className="p-6">
+                          <label className="inline-flex items-start gap-3 cursor-pointer text-[14.5px] text-[var(--text)]">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(answers[currentStep.step_key])}
+                              onChange={(e) => setAnswer(currentStep.step_key, e.target.checked)}
+                              className="w-5 h-5 mt-0.5 accent-[#ff5a00] shrink-0"
+                            />
+                            <span>{currentStep.options?.checkbox_label || currentStep.prompt}</span>
+                          </label>
                         </WaterCard>
                         </motion.div>
                       )}
