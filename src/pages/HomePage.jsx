@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CheckCircle2, Loader2, Send, MessageCircle, X, ExternalLink, Mail, Phone } from 'lucide-react';
@@ -856,7 +857,7 @@ export function HomePage() {
               </Link>
             </div>
 
-            <div className="relative z-[1] flex flex-wrap justify-center gap-x-6 gap-y-14 sm:gap-x-10 lg:gap-x-12 w-full pt-3 pb-4">
+            <div className="relative z-[1] flex flex-wrap justify-center gap-x-4 gap-y-12 sm:gap-x-10 lg:gap-x-12 w-full pt-3 pb-4">
               {teamMembers.map((member, idx) => (
                 <button
                   key={idx}
@@ -866,7 +867,7 @@ export function HomePage() {
                     setSelectedMember({ ...member, _idx: idx });
                   }}
                   aria-label={`View ${member.name}'s profile`}
-                  className="peelo-photo text-left !flex-none w-[148px] sm:w-[215px] lg:w-[248px] !aspect-[3/4] group focus:outline-none"
+                  className="peelo-photo text-left !flex-none w-[calc(50%-0.5rem)] sm:w-[215px] lg:w-[248px] !aspect-[3/4] group focus:outline-none"
                   style={{ '--r': PHOTO_TILTS[idx % PHOTO_TILTS.length] }}
                 >
                   <div className="inner bg-[var(--bg-elev)] border border-[var(--line)] relative">
@@ -913,150 +914,153 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Team Member Full Profile Modal */}
-      <AnimatePresence>
-        {selectedMember && (
-          <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedMember(null)}
-              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
-            />
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label={selectedMember.name}
-              initial={{ opacity: 0, scale: 0.94, y: 18, filter: 'blur(8px)' }}
-              animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 0.95, y: 12, filter: 'blur(6px)' }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 w-full max-w-2xl max-h-[90dvh] rounded-[28px] bg-[var(--card)] border border-[var(--line)] overflow-hidden flex flex-col sm:flex-row shadow-[0_32px_80px_-24px_rgba(0,0,0,0.85)]"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedMember(null)}
-                aria-label="Close profile"
-                className="absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full border border-[var(--line)] bg-[var(--bg)]/85 backdrop-blur-sm inline-flex items-center justify-center text-[var(--text)] hover:border-[#ff5a00]/60 cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              {/* Left Portrait */}
-              <div className="sm:w-[44%] shrink-0 bg-[var(--bg-elev)] aspect-[4/4.2] sm:aspect-auto sm:min-h-[340px] relative overflow-hidden">
-                {selectedMember.avatar ? (
-                  <img
-                    src={selectedMember.avatar}
-                    alt={selectedMember.name}
-                    className="w-full h-full object-cover object-top"
-                  />
-                ) : (
-                  <div
-                    className="w-full h-full flex flex-col items-center justify-center p-8 text-center"
-                    style={{
-                      background: selectedMember.bg || '#ff5a00',
-                      color: selectedMember.fg || '#140800',
-                    }}
-                  >
-                    <span className="text-[72px] font-extrabold leading-none tracking-[-0.04em]">
-                      {selectedMember.initials || String(selectedMember.name || 'TM').slice(0, 2).toUpperCase()}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Details */}
-              <div className="flex-1 min-w-0 p-5 sm:p-7 overflow-y-auto flex flex-col justify-between gap-5">
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center gap-2 pr-8">
-                    {selectedMember.tag && (
-                      <span className="px-3 py-1 rounded-full bg-[#ff5a00]/15 border border-[#ff5a00]/30 text-[#ff8a3d] text-[11.5px] font-semibold">
-                        {selectedMember.tag}
-                      </span>
-                    )}
-                  </div>
-
-                  <div>
-                    <h3 className="font-serif text-[28px] sm:text-[32px] leading-[1.1] text-[var(--text)]">
-                      {selectedMember.name}
-                    </h3>
-                    {selectedMember.role && (
-                      <p className="text-[14.5px] font-medium text-[#ff8a3d] mt-1">
-                        {selectedMember.role}
-                      </p>
-                    )}
-                  </div>
-
-                  {selectedMember.bio ? (
-                    <p className="text-[14.5px] text-[var(--muted)] leading-relaxed whitespace-pre-wrap pt-1">
-                      {selectedMember.bio}
-                    </p>
-                  ) : (
-                    <p className="text-[14px] text-[var(--dim)] italic pt-1">
-                      Core member of the {settings?.site_name || 'STACKYR Web'} team.
-                    </p>
-                  )}
-
-                  {/* Optional extra contact/social fields if configured in Admin JSON */}
-                  {(selectedMember.email || selectedMember.phone || selectedMember.linkedin || selectedMember.github || selectedMember.twitter || selectedMember.website) && (
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--line)]">
-                      {selectedMember.email && (
-                        <a
-                          href={`mailto:${selectedMember.email}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
-                        >
-                          <Mail className="w-3.5 h-3.5 text-[#ff8a3d]" />
-                          <span>{selectedMember.email}</span>
-                        </a>
-                      )}
-                      {selectedMember.phone && (
-                        <a
-                          href={`tel:${selectedMember.phone}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
-                        >
-                          <Phone className="w-3.5 h-3.5 text-[#ff8a3d]" />
-                          <span>{selectedMember.phone}</span>
-                        </a>
-                      )}
-                      {[
-                        { key: 'linkedin', label: 'LinkedIn' },
-                        { key: 'github', label: 'GitHub' },
-                        { key: 'twitter', label: 'X / Twitter' },
-                        { key: 'website', label: 'Portfolio' },
-                      ].map(({ key, label }) => {
-                        const url = selectedMember[key] ? sanitizeSafeUrl(selectedMember[key]) : '';
-                        if (!url) return null;
-                        return (
-                          <a
-                            key={key}
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
-                          >
-                            <span>{label}</span>
-                            <ExternalLink className="w-3 h-3 text-[#ff8a3d]" />
-                          </a>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <Link
-                  to="/order"
+      {/* Team Member Full Profile Modal — Portaled to document.body so it sits strictly ABOVE Navbar & Banners */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {selectedMember && (
+              <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
                   onClick={() => setSelectedMember(null)}
-                  className="p-btn p-btn-primary w-full py-2.5"
+                  className="fixed inset-0 bg-black/80 backdrop-blur-sm"
+                />
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={selectedMember.name}
+                  initial={{ opacity: 0, scale: 0.94, y: 18, filter: 'blur(8px)' }}
+                  animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, scale: 0.95, y: 12, filter: 'blur(6px)' }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  className="relative z-10 w-full max-w-[360px] sm:max-w-2xl max-h-[86dvh] rounded-[24px] sm:rounded-[28px] bg-[var(--card)] border border-[var(--line)] overflow-hidden flex flex-col sm:flex-row shadow-[0_32px_80px_-24px_rgba(0,0,0,0.9)]"
                 >
-                  <span>Start a project with us</span>
-                  <SlidingArrow />
-                </Link>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMember(null)}
+                    aria-label="Close profile"
+                    className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full border border-white/25 bg-black/75 backdrop-blur-md inline-flex items-center justify-center text-white hover:bg-[#ff5a00] hover:text-[#140800] cursor-pointer transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+
+                  {/* Left / Top Portrait — compact height on mobile */}
+                  <div className="sm:w-[44%] shrink-0 bg-[var(--bg-elev)] h-[215px] sm:h-auto sm:min-h-[340px] relative overflow-hidden">
+                    {selectedMember.avatar ? (
+                      <img
+                        src={selectedMember.avatar}
+                        alt={selectedMember.name}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full flex flex-col items-center justify-center p-8 text-center"
+                        style={{
+                          background: selectedMember.bg || '#ff5a00',
+                          color: selectedMember.fg || '#140800',
+                        }}
+                      >
+                        <span className="text-[64px] sm:text-[72px] font-extrabold leading-none tracking-[-0.04em]">
+                          {selectedMember.initials || String(selectedMember.name || 'TM').slice(0, 2).toUpperCase()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right / Bottom Details */}
+                  <div className="flex-1 min-w-0 p-4 sm:p-7 overflow-y-auto flex flex-col justify-between gap-4 sm:gap-5">
+                    <div className="flex flex-col gap-2.5 sm:gap-3">
+                      {selectedMember.tag && (
+                        <div className="flex flex-wrap items-center gap-2 sm:pr-8">
+                          <span className="px-3 py-1 rounded-full bg-[#ff5a00]/15 border border-[#ff5a00]/30 text-[#ff8a3d] text-[11px] sm:text-[11.5px] font-semibold">
+                            {selectedMember.tag}
+                          </span>
+                        </div>
+                      )}
+
+                      <div>
+                        <h3 className="font-serif text-[25px] sm:text-[32px] leading-[1.1] text-[var(--text)]">
+                          {selectedMember.name}
+                        </h3>
+                        {selectedMember.role && (
+                          <p className="text-[14px] sm:text-[14.5px] font-medium text-[#ff8a3d] mt-1">
+                            {selectedMember.role}
+                          </p>
+                        )}
+                      </div>
+
+                      {selectedMember.bio ? (
+                        <p className="text-[13.5px] sm:text-[14.5px] text-[var(--muted)] leading-relaxed whitespace-pre-wrap pt-0.5">
+                          {selectedMember.bio}
+                        </p>
+                      ) : (
+                        <p className="text-[13.5px] text-[var(--dim)] italic pt-0.5">
+                          Core member of the {settings?.site_name || 'STACKYR Web'} team.
+                        </p>
+                      )}
+
+                      {(selectedMember.email || selectedMember.phone || selectedMember.linkedin || selectedMember.github || selectedMember.twitter || selectedMember.website) && (
+                        <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--line)]">
+                          {selectedMember.email && (
+                            <a
+                              href={`mailto:${selectedMember.email}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
+                            >
+                              <Mail className="w-3.5 h-3.5 text-[#ff8a3d]" />
+                              <span>{selectedMember.email}</span>
+                            </a>
+                          )}
+                          {selectedMember.phone && (
+                            <a
+                              href={`tel:${selectedMember.phone}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-[#ff8a3d]" />
+                              <span>{selectedMember.phone}</span>
+                            </a>
+                          )}
+                          {[
+                            { key: 'linkedin', label: 'LinkedIn' },
+                            { key: 'github', label: 'GitHub' },
+                            { key: 'twitter', label: 'X / Twitter' },
+                            { key: 'website', label: 'Portfolio' },
+                          ].map(({ key, label }) => {
+                            const url = selectedMember[key] ? sanitizeSafeUrl(selectedMember[key]) : '';
+                            if (!url) return null;
+                            return (
+                              <a
+                                key={key}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12px] text-[var(--text)] hover:border-[#ff5a00]/50"
+                              >
+                                <span>{label}</span>
+                                <ExternalLink className="w-3 h-3 text-[#ff8a3d]" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <Link
+                      to="/order"
+                      onClick={() => setSelectedMember(null)}
+                      className="p-btn p-btn-primary w-full py-2.5"
+                    >
+                      <span>Start a project with us</span>
+                      <SlidingArrow />
+                    </Link>
+                  </div>
+                </motion.div>
               </div>
-            </motion.div>
-          </div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* ================= PLANS / SERVICES (With Solid Orange Highlight Card!) ================= */}
       {featuredServices.length > 0 && (
