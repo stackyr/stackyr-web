@@ -133,7 +133,21 @@ export function buildDefaultQuotation(order, existing = null, settings = null, f
       return Number(order.quote_amount) || 0;
     }
 
-    // Prefer clean USD estimate stored at order time, converted using captured rate
+    // Prefer explicit dual-priced estimate captured for the client's chosen currency
+    if (orderCurrency === 'INR') {
+      const explicitInr = Number(order?.answers?.estimated_inr);
+      if (Number.isFinite(explicitInr) && explicitInr > 0) {
+        return Math.round(explicitInr);
+      }
+    }
+    if (orderCurrency === 'USD') {
+      const explicitUsd = Number(order?.answers?.estimated_usd);
+      if (Number.isFinite(explicitUsd) && explicitUsd > 0) {
+        return Math.round(explicitUsd * 100) / 100;
+      }
+    }
+
+    // Prefer clean estimate stored at order time, converted using captured rate
     const usdCandidates = [
       order?.answers?.final_estimate,
       order?.answers?.estimated_usd,
@@ -142,6 +156,9 @@ export function buildDefaultQuotation(order, existing = null, settings = null, f
     for (const c of usdCandidates) {
       const n = Number(c);
       if (Number.isFinite(n) && n > 0) {
+        if (order?.answers?.final_estimate_currency === orderCurrency) {
+          return Math.round(n * 100) / 100;
+        }
         return orderCurrency === 'INR' ? Math.round(n * exRate) : Math.round(n * 100) / 100;
       }
     }

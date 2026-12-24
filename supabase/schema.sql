@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   site_name TEXT NOT NULL DEFAULT 'STACKYR Web',
   tagline TEXT NOT NULL DEFAULT 'Stacking Intelligence',
   seo_title TEXT NOT NULL DEFAULT 'STACKYR Web — Stacking Intelligence',
-  seo_description TEXT NOT NULL DEFAULT 'Modern web agency & conversational AI client ordering platform for websites, e-commerce stores, SaaS platforms, and mobile apps.',
+  seo_description TEXT NOT NULL DEFAULT 'Modern web agency & conversational AI client ordering platform for custom websites, e-commerce stores, booking portals, and SaaS web apps.',
   logo_url TEXT DEFAULT '',
   logo_dark_url TEXT DEFAULT '',
   icon_url TEXT DEFAULT '',
@@ -1015,7 +1015,7 @@ INSERT INTO public.site_settings (
   'STACKYR Web',
   'Stacking Intelligence',
   'STACKYR Web — Stacking Intelligence',
-  'Build modern websites, e-commerce stores, SaaS platforms, and mobile apps through our conversational AI order studio.',
+  'Build modern websites, e-commerce stores, booking portals, and full-stack SaaS web apps through our conversational AI order studio.',
   '#2563EB',
   'hello@stackyrweb.com',
   'admin@stackyrweb.com',
@@ -1033,7 +1033,7 @@ INSERT INTO public.site_settings (
   '© 2026 STACKYR Web. All rights reserved.'
 ) ON CONFLICT (id) DO NOTHING;
 
--- 6.2 Starter Services (4 core services)
+-- 6.2 Starter Services (4 core web-only services — zero native mobile apps)
 INSERT INTO public.services (slug, title, category, short_desc, full_desc, icon, base_price, timeline, features, is_featured, is_active, sort_order)
 VALUES
 (
@@ -1041,25 +1041,25 @@ VALUES
   'Business Website',
   'websites',
   'Ideal for startups, agencies, and service brands needing fast conversion.',
-  'A custom-engineered, high-converting brand and marketing website built with modern frontend architecture, technical SEO, headless CMS editing, and liquid-smooth animations.',
+  'A custom-engineered, high-converting brand and marketing website built with modern frontend architecture, technical SEO, headless CMS editing, and smooth animations.',
   'Globe',
-  1800,
+  699,
   '2–3 Weeks',
-  '["Up to 8 custom pages", "Headless CMS & blog", "Technical SEO & analytics", "30-day launch support"]'::jsonb,
+  '["Up to 6 custom pages", "Responsive UI & CMS", "Technical SEO & analytics", "30-day launch support"]'::jsonb,
   TRUE,
   TRUE,
   1
 ),
 (
   'e-commerce-store',
-  'E-Commerce Store',
-  'websites',
-  'Bespoke storefront engineered for high average order value.',
-  'Custom online storefront with lightning-fast product discovery, frictionless checkout, Stripe and Apple Pay integration, inventory sync, and automated order notifications.',
+  'E-Commerce Web Store',
+  'ecommerce',
+  'Bespoke online storefront engineered for higher conversion and smooth checkout.',
+  'Custom online web store with fast product discovery, frictionless checkout, Razorpay/Stripe integration, inventory sync, and automated order notifications.',
   'ShoppingBag',
-  2900,
+  1199,
   '3–4 Weeks',
-  '["Custom product & cart UI", "Stripe / Apple Pay checkout", "Inventory & tax automation", "Order email & WhatsApp alerts"]'::jsonb,
+  '["Custom product & cart UI", "Razorpay / Stripe checkout", "Inventory & invoice automation", "Order email & WhatsApp alerts"]'::jsonb,
   TRUE,
   TRUE,
   2
@@ -1068,10 +1068,10 @@ VALUES
   'web-app-saas',
   'Web App / SaaS',
   'webapps',
-  'Full-stack SaaS MVP or internal operations platform built to scale.',
+  'Full-stack SaaS MVP, client portal, or internal operations web platform.',
   'Production-ready web application or multi-tenant SaaS platform complete with authentication, role-based access control, subscription billing, interactive dashboards, and REST/GraphQL APIs.',
   'Boxes',
-  4500,
+  2299,
   '4–6 Weeks',
   '["Auth, RBAC & workspaces", "Subscription billing engine", "Admin dashboard & APIs", "CI/CD & cloud deployment"]'::jsonb,
   TRUE,
@@ -1079,139 +1079,218 @@ VALUES
   3
 ),
 (
-  'mobile-app',
-  'Mobile App',
-  'mobile',
-  'Cross-platform iOS & Android application with fluid native gestures.',
-  'End-to-end iOS and Android mobile application featuring offline-first data sync, push notifications, biometric authentication, in-app payments, and full App Store & Play Store submission.',
-  'Smartphone',
-  6200,
-  '6–8 Weeks',
-  '["iOS & Android builds", "Push notifications & offline", "Biometric auth & payments", "App Store & Play submission"]'::jsonb,
+  'landing-page',
+  'Landing Page / Funnel',
+  'websites',
+  'High-converting single-page launch site for ads, campaigns, and waitlists.',
+  'Conversion-engineered landing page designed for fast mobile loads, sharp copy hierarchy, lead capture forms, WhatsApp integration, and pixel/GA4 tracking.',
+  'Zap',
+  349,
+  '7–10 Days',
+  '["Conversion-focused UI", "Lead & WhatsApp capture", "GA4 & Meta Pixel setup", "Fast mobile performance"]'::jsonb,
   TRUE,
   TRUE,
   4
 )
 ON CONFLICT (slug) DO NOTHING;
 
--- 6.3 Starter Conversational Form Steps (7 steps, including conditional branching)
+-- 6.3 Starter Conversational Form Steps (12 web-only steps, separate INR & USD pricing)
 INSERT INTO public.form_steps (step_key, step_order, prompt, helper_text, input_type, options, depends_on_key, depends_on_value, is_required, is_active)
 VALUES
 (
   'project_type',
   1,
-  'Hey! What kind of digital product are we building for you today?',
-  'Pick a starting blueprint to calibrate your live estimate.',
+  'What type of website or web app are we building for you?',
+  'Choose the closest web category to calibrate your live quotation estimate.',
   'cards',
   '[
-    {"value": "business-website", "label": "Business Website", "desc": "High-converting brand & marketing site.", "icon": "Globe", "price": 1800},
-    {"value": "e-commerce-store", "label": "E-Commerce Store", "desc": "Custom storefront with fast checkout.", "icon": "ShoppingBag", "price": 2900},
-    {"value": "web-app-saas", "label": "Web App / SaaS", "desc": "Dashboards, auth, billing, and APIs.", "icon": "Boxes", "price": 4500},
-    {"value": "mobile-app", "label": "Mobile App", "desc": "iOS & Android native experience.", "icon": "Smartphone", "price": 6200},
-    {"value": "website-redesign", "label": "Redesign & Modernization", "desc": "Upgrade an existing product with liquid glass UI and faster performance.", "icon": "Wand2", "price": 1600, "fullWidth": true}
+    {"value": "business-website", "label": "Business / Corporate Website", "desc": "Modern brand website built to convert visitors into leads.", "icon": "Globe", "price": 699, "price_usd": 699, "price_inr": 29999},
+    {"value": "landing-page", "label": "Landing Page / Funnel", "desc": "High-converting single page for ads, launches, or campaigns.", "icon": "Zap", "price": 349, "price_usd": 349, "price_inr": 14999},
+    {"value": "e-commerce-store", "label": "E-Commerce Web Store", "desc": "Online storefront with catalog, cart, checkout & payment gateway.", "icon": "ShoppingBag", "price": 1199, "price_usd": 1199, "price_inr": 49999},
+    {"value": "web-app-saas", "label": "Custom Web App / SaaS", "desc": "Full-stack web platform with auth, dashboards, billing & APIs.", "icon": "Boxes", "price": 2299, "price_usd": 2299, "price_inr": 89999},
+    {"value": "booking-portal", "label": "Booking / Directory Portal", "desc": "Appointments, listings, availability calendars & confirmations.", "icon": "Calendar", "price": 1399, "price_usd": 1399, "price_inr": 59999},
+    {"value": "portfolio-website", "label": "Portfolio / Personal Brand", "desc": "Editorial showcase for creators, studios, coaches & consultants.", "icon": "Sparkles", "price": 449, "price_usd": 449, "price_inr": 19999},
+    {"value": "blog-cms-portal", "label": "Blog / News / CMS Portal", "desc": "Content-first website with fast publishing, search & SEO.", "icon": "FileText", "price": 549, "price_usd": 549, "price_inr": 24999},
+    {"value": "website-redesign", "label": "Redesign & Speed Upgrade", "desc": "Modernize an existing website with fresh UI & Core Web Vitals.", "icon": "Wand2", "price": 549, "price_usd": 549, "price_inr": 22999}
   ]'::jsonb,
-  '',
-  '',
-  TRUE,
-  TRUE
+  '', '', TRUE, TRUE
 ),
 (
-  'core_features',
+  'business_goal',
   2,
-  'Which core capabilities should we stack into your build?',
-  'Select all features you need; pricing updates live.',
-  'multi_chips',
+  'What is the #1 goal for this website?',
+  'Helps us structure conversion flows and recommend the right stack.',
+  'radio',
   '[
-    {"value": "Admin Panel", "label": "Admin Panel", "icon": "ShieldCheck", "cost": 600},
-    {"value": "Payment Gateway", "label": "Payment Gateway", "icon": "CreditCard", "cost": 450},
-    {"value": "User Auth", "label": "User Auth", "icon": "KeyRound", "cost": 400},
-    {"value": "WhatsApp Integration", "label": "WhatsApp Integration", "icon": "MessageCircle", "cost": 250},
-    {"value": "Booking System", "label": "Booking System", "icon": "Calendar", "cost": 550},
-    {"value": "AI Chatbot", "label": "AI Chatbot", "icon": "Bot", "cost": 750},
-    {"value": "Analytics", "label": "Analytics", "icon": "BarChart3", "cost": 300}
+    {"value": "leads", "label": "Generate Leads & Inquiries", "desc": "Forms, WhatsApp CTA, call bookings & high-converting landing flow.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "sales", "label": "Sell Products or Digital Goods Online", "desc": "Checkout, Razorpay/Stripe, shipping, invoices & order tracking.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "saas_mvp", "label": "Launch a Web App / SaaS MVP", "desc": "User accounts, subscriptions, dashboards & scalable backend.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "bookings", "label": "Accept Bookings or Appointments", "desc": "Time slots, calendar sync, automated email/WhatsApp reminders.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "brand", "label": "Build Brand Authority & Portfolio", "desc": "Premium visual identity, speed, trust badges & case studies.", "price": 0, "price_usd": 0, "price_inr": 0}
   ]'::jsonb,
-  '',
-  '',
-  FALSE,
-  TRUE
+  '', '', FALSE, TRUE
 ),
 (
-  'saas_architecture',
+  'pages_scope',
   3,
-  'How should we structure your SaaS tenancy & billing?',
-  'Tailored architecture options for Web App / SaaS builds.',
+  'Roughly how many pages or web screens do you need?',
+  'Includes Home, About, Services, Contact, Dashboard views, etc.',
   'cards',
   '[
-    {"value": "Single-Tenant MVP", "label": "Single-Tenant MVP", "desc": "Fast launch for individual user accounts and core workflows.", "icon": "User", "price": 0},
-    {"value": "Multi-Tenant Teams", "label": "Multi-Tenant Workspaces", "desc": "Organizations, team invites, RBAC roles, and seat-based Stripe billing.", "icon": "Building2", "price": 900}
+    {"value": "1-page", "label": "1 Page (Single Scroll)", "desc": "Focused landing page or campaign funnel.", "icon": "FileText", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "3-5-pages", "label": "3–5 Core Pages", "desc": "Ideal starter website scope.", "icon": "Layers", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "6-10-pages", "label": "6–10 Pages", "desc": "Growing business site with extra landing pages.", "icon": "LayoutGrid", "price": 199, "price_usd": 199, "price_inr": 9000},
+    {"value": "11-20-pages", "label": "11–20 Pages / Views", "desc": "Rich corporate site or multi-view web portal.", "icon": "Boxes", "price": 399, "price_usd": 399, "price_inr": 18000},
+    {"value": "20-plus-pages", "label": "20+ Pages / Full Web App", "desc": "Large content portal or complex SaaS interface.", "icon": "Database", "price": 699, "price_usd": 699, "price_inr": 32000, "fullWidth": true}
   ]'::jsonb,
-  'project_type',
-  'web-app-saas',
-  FALSE,
-  TRUE
+  '', '', TRUE, TRUE
+),
+(
+  'design_status',
+  4,
+  'Do you already have UI designs or branding ready?',
+  'Saves cost if you bring Figma files; or we craft everything from scratch.',
+  'cards',
+  '[
+    {"value": "figma_ready", "label": "Figma / Designs Ready", "desc": "I already have finalized screens ready for development.", "icon": "CheckCircle2", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "custom_uiux", "label": "Need Custom UI/UX Design", "desc": "Bespoke responsive layouts crafted for your brand.", "icon": "Palette", "price": 180, "price_usd": 180, "price_inr": 8000},
+    {"value": "brand_and_uiux", "label": "Need Brand Kit + UI/UX", "desc": "Logo, color/type system, plus complete website UI.", "icon": "Wand2", "price": 340, "price_usd": 340, "price_inr": 15000, "fullWidth": true}
+  ]'::jsonb,
+  '', '', TRUE, TRUE
 ),
 (
   'design_vibe',
-  4,
-  'What visual direction feels right for your brand?',
-  'Choose an aesthetic for your UI system.',
+  5,
+  'Which visual style best matches your brand?',
+  'Pick a direction so our design team nails the mood immediately.',
   'cards',
   '[
-    {"value": "Minimal & Clean", "label": "Minimal & Clean", "desc": "Crisp typography, airy whitespace, and focused hierarchy.", "icon": "Sparkles"},
-    {"value": "Liquid Glass", "label": "Liquid Glass", "desc": "Frosted translucent surfaces, soft mesh gradients, and pill geometry.", "icon": "Layers"},
-    {"value": "Dark Futuristic", "label": "Dark Futuristic", "desc": "Deep slate surfaces with sharp electric accents.", "icon": "Moon"},
-    {"value": "Corporate Trust", "label": "Corporate Trust", "desc": "Structured editorial grid built for enterprise credibility.", "icon": "Briefcase"}
+    {"value": "Minimal & Clean", "label": "Minimal & Clean", "desc": "Crisp typography, airy whitespace, and focused clarity.", "icon": "Sparkles", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "Modern Editorial Dark", "label": "Modern Editorial Dark", "desc": "High-contrast dark surfaces with bold accent lighting.", "icon": "Moon", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "Liquid Glass", "label": "Liquid Glass", "desc": "Frosted translucent cards, soft gradients & pill buttons.", "icon": "Layers", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "Corporate Trust", "label": "Corporate Trust", "desc": "Structured grid engineered for enterprise credibility.", "icon": "Briefcase", "price": 0, "price_usd": 0, "price_inr": 0}
   ]'::jsonb,
-  '',
-  '',
-  TRUE,
-  TRUE
+  '', '', TRUE, TRUE
+),
+(
+  'core_features',
+  6,
+  'Which web features & integrations do you need?',
+  'Select all that apply — your quotation estimate updates live.',
+  'multi_chips',
+  '[
+    {"value": "Admin Dashboard", "label": "Admin Dashboard / CMS", "icon": "ShieldCheck", "cost": 280, "cost_usd": 280, "cost_inr": 12000},
+    {"value": "Payment Gateway", "label": "Payment Gateway (Razorpay / Stripe)", "icon": "CreditCard", "cost": 180, "cost_usd": 180, "cost_inr": 7500},
+    {"value": "User Auth & Roles", "label": "User Auth & Role Access", "icon": "KeyRound", "cost": 190, "cost_usd": 190, "cost_inr": 8000},
+    {"value": "WhatsApp & Live Chat", "label": "WhatsApp & Live Chat", "icon": "MessageCircle", "cost": 90, "cost_usd": 90, "cost_inr": 4000},
+    {"value": "Booking & Calendar", "label": "Booking & Calendar", "icon": "Calendar", "cost": 250, "cost_usd": 250, "cost_inr": 11000},
+    {"value": "AI Chatbot / Search", "label": "AI Chatbot / Smart Search", "icon": "Bot", "cost": 350, "cost_usd": 350, "cost_inr": 15000},
+    {"value": "Blog / CMS Module", "label": "Blog / News Module", "icon": "FileText", "cost": 140, "cost_usd": 140, "cost_inr": 6500},
+    {"value": "Multi-Language", "label": "Multi-Language Support", "icon": "Globe", "cost": 160, "cost_usd": 160, "cost_inr": 7000},
+    {"value": "Email / CRM Automation", "label": "Email / CRM Automation", "icon": "Mail", "cost": 140, "cost_usd": 140, "cost_inr": 6000},
+    {"value": "Analytics & Pixel", "label": "Analytics, GA4 & Pixel", "icon": "BarChart3", "cost": 110, "cost_usd": 110, "cost_inr": 4500},
+    {"value": "Third-Party API Sync", "label": "API / Webhook Integration", "icon": "Code2", "cost": 220, "cost_usd": 220, "cost_inr": 9500},
+    {"value": "SEO & Schema Pack", "label": "Technical SEO & Schema", "icon": "Search", "cost": 140, "cost_usd": 140, "cost_inr": 6000}
+  ]'::jsonb,
+  '', '', FALSE, TRUE
+),
+(
+  'saas_architecture',
+  7,
+  'How should we architect your Web App / SaaS?',
+  'Shown only for Custom Web App / SaaS builds.',
+  'cards',
+  '[
+    {"value": "Single-Tenant MVP", "label": "Single-Tenant MVP", "desc": "Individual user accounts, dashboard & fast launch.", "icon": "User", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "Multi-Tenant Teams", "label": "Multi-Tenant Workspaces", "desc": "Organizations, team invites, RBAC & subscription billing.", "icon": "Building2", "price": 550, "price_usd": 550, "price_inr": 25000}
+  ]'::jsonb,
+  'project_type', 'web-app-saas', FALSE, TRUE
+),
+(
+  'content_status',
+  8,
+  'Is your website text, photos & product data ready?',
+  'Helps us plan timelines and copywriting effort accurately.',
+  'radio',
+  '[
+    {"value": "content_ready", "label": "Yes — Text & Images Are Ready", "desc": "I will share final copy, logos, and media.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "content_polish", "label": "Partial — Need Light Editing & Stock Assets", "desc": "I have rough notes; please polish & source imagery.", "price": 75, "price_usd": 75, "price_inr": 3500},
+    {"value": "full_copywriting", "label": "Need Full SEO Copywriting & Visual Assets", "desc": "Write persuasive, conversion-ready content for every page.", "price": 150, "price_usd": 150, "price_inr": 6500}
+  ]'::jsonb,
+  '', '', FALSE, TRUE
+),
+(
+  'domain_hosting',
+  9,
+  'How are you handling domain, hosting & maintenance?',
+  'Essential for accurate deployment & annual care lines on your quotation.',
+  'radio',
+  '[
+    {"value": "client_owned", "label": "I Already Have Domain & Hosting", "desc": "We will deploy straight to your account with zero markup.", "price": 0, "price_usd": 0, "price_inr": 0},
+    {"value": "setup_needed", "label": "Need Domain, SSL & Cloud Setup", "desc": "We configure DNS, SSL, email records & production hosting.", "price": 60, "price_usd": 60, "price_inr": 2500},
+    {"value": "managed_amc", "label": "Setup + 1-Year Managed Maintenance", "desc": "Hosting management, backups, updates & priority support.", "price": 280, "price_usd": 280, "price_inr": 12000}
+  ]'::jsonb,
+  '', '', FALSE, TRUE
 ),
 (
   'budget_timeline',
-  5,
-  'What is your target budget and launch window?',
-  'Slide to adjust your target range and select a timeline.',
+  10,
+  'What is your target budget & launch timeline?',
+  'Slide to match your investment range — we will craft your quote to fit.',
   'budget_timeline',
   '{
-    "minBudget": 1500,
-    "maxBudget": 15000,
-    "stepBudget": 500,
-    "defaultBudget": 3500,
-    "timelines": ["ASAP (1–2 Weeks)", "2–4 Weeks", "1–2 Months", "Flexible"]
+    "show_budget": true,
+    "budget_label": "Target Budget Range",
+    "minBudget": 300,
+    "maxBudget": 6000,
+    "stepBudget": 100,
+    "defaultBudget": 1200,
+    "minBudgetInr": 10000,
+    "maxBudgetInr": 250000,
+    "stepBudgetInr": 5000,
+    "defaultBudgetInr": 45000,
+    "show_timeline": true,
+    "timeline_label": "Preferred Launch Timeline",
+    "timeline_required": true,
+    "timelines": ["Urgent (7–10 Days)", "2–3 Weeks", "4–6 Weeks", "2–3 Months", "Flexible"]
   }'::jsonb,
-  '',
-  '',
-  TRUE,
-  TRUE
+  '', '', TRUE, TRUE
 ),
 (
   'reference_assets',
-  6,
-  'Got any brand assets or inspiration links to share?',
-  'Upload logos or drop a reference URL (optional).',
+  11,
+  'Share any logos, briefs, or reference websites',
+  'Optional — upload PDFs, brand kits, screenshots, or drop an inspiration link.',
   'file_upload',
   '{
-    "placeholder": "https://linear.app",
-    "maxSizeMB": 25,
-    "accepted": "PDF, PNG, JPG, SVG, FIG, DOCX"
+    "upload_enabled": true,
+    "upload_required": false,
+    "accepted": "PDF, PNG, JPG, SVG, FIG, or DOCX",
+    "maxSizeMB": 10,
+    "url_enabled": true,
+    "url_required": false,
+    "url_label": "Current website or inspiration link",
+    "placeholder": "https://your-reference-site.com"
   }'::jsonb,
-  '',
-  '',
-  FALSE,
-  TRUE
+  '', '', FALSE, TRUE
 ),
 (
   'contact_details',
-  7,
-  'Where should we send your instant quote and Order ID?',
-  'Enter your contact details to generate your tracking workspace.',
+  12,
+  'Where should we send your formal quotation & Order ID?',
+  'Your details appear cleanly on your official PDF quotation and tracker.',
   'contact_group',
-  '{}'::jsonb,
-  '',
-  '',
-  TRUE,
-  TRUE
+  '{
+    "fields": [
+      {"key": "contact_name", "label": "Full Name", "type": "text", "placeholder": "Rohan Sharma", "enabled": true, "required": true, "locked": false},
+      {"key": "contact_email", "label": "Verified Account Email", "type": "email", "placeholder": "you@company.com", "enabled": true, "required": true, "locked": true},
+      {"key": "contact_phone", "label": "WhatsApp / Phone Number", "type": "phone", "placeholder": "+91 98765 43210", "enabled": true, "required": true, "locked": false},
+      {"key": "company_name", "label": "Business / Brand Name", "type": "text", "placeholder": "e.g. Acme Studio Pvt. Ltd.", "enabled": true, "required": false, "locked": false},
+      {"key": "client_location", "label": "City & Country (for GST / Invoice)", "type": "text", "placeholder": "e.g. Kolkata, India or London, UK", "enabled": true, "required": false, "locked": false},
+      {"key": "project_notes", "label": "Key Requirements, Competitors & Special Notes", "type": "textarea", "placeholder": "List must-have pages, competitor links, payment/shipping needs, or launch deadlines...", "enabled": true, "required": false, "locked": false}
+    ]
+  }'::jsonb,
+  '', '', TRUE, TRUE
 )
 ON CONFLICT (step_key) DO NOTHING;
 
@@ -1222,10 +1301,10 @@ VALUES
   'home',
   'Home',
   'STACKYR Web — Stacking Intelligence',
-  'Scope your website, e-commerce store, SaaS web app, or mobile app in under 2 minutes with transparent pricing and live milestone tracking.',
+  'Scope your website, e-commerce store, booking portal, or SaaS web app in under 2 minutes with transparent pricing and live milestone tracking.',
   '{
     "hero_badge": "Stacking Intelligence",
-    "hero_title": "Build Modern Websites & Apps Without the Hassle",
+    "hero_title": "Build Modern Websites & Web Apps Without the Hassle",
     "hero_subtitle": "Scope your product through an intelligent 2-minute conversation, lock in transparent pricing, and track every build milestone in real time.",
     "hero_cta_primary": "Start Your Project",
     "hero_cta_secondary": "Explore Services",
@@ -1251,11 +1330,11 @@ VALUES
       {"step": 4, "title": "Launch & Support", "desc": "Full code ownership, cloud deployment, and 30-day post-launch care."}
     ],
     "showcase_heading": "Selected Work & Blueprints",
-    "showcase_subheading": "Crafted interfaces shipping across SaaS, commerce, and mobile.",
+    "showcase_subheading": "Crafted web interfaces shipping across SaaS, commerce, and portals.",
     "showcase_items": [
       {"title": "Meridian Pay Analytics", "subtitle": "Web App / SaaS • Delivered in 5 Weeks", "tag": "SaaS", "image": "/images/image_1.png", "colSpan": "md:col-span-7"},
-      {"title": "Vespera Botanics", "subtitle": "E-Commerce Store • +42% Checkout Rate", "tag": "Commerce", "image": "/images/image_2.png", "colSpan": "md:col-span-5"},
-      {"title": "Kova AI Companion", "subtitle": "iOS & Android App • 4.9★ App Store", "tag": "Mobile", "image": "/images/image_3.png", "colSpan": "md:col-span-5"},
+      {"title": "Vespera Botanics", "subtitle": "E-Commerce Web Store • +42% Checkout Rate", "tag": "Commerce", "image": "/images/image_2.png", "colSpan": "md:col-span-5"},
+      {"title": "Kova AI Workspace", "subtitle": "SaaS Web Platform • Realtime Dashboards", "tag": "Web App", "image": "/images/image_3.png", "colSpan": "md:col-span-5"},
       {"title": "Northstar Ventures", "subtitle": "Business Website • 99 Lighthouse Score", "tag": "Web", "image": "/images/image_4.png", "colSpan": "md:col-span-7"}
     ],
     "faq_heading": "Frequently Asked Questions",

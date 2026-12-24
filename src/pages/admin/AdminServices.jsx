@@ -232,9 +232,11 @@ export function AdminServices() {
               <span className="font-label text-label-md">Category</span>
               <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="glass-input px-4 py-2.5">
                 <option value="websites">Websites</option>
-                <option value="webapps">Web Apps</option>
-                <option value="mobile">Mobile Apps</option>
-                <option value="design">Design &amp; Branding</option>
+                <option value="ecommerce">E-Commerce</option>
+                <option value="webapps">Web Apps / SaaS</option>
+                <option value="cms">CMS &amp; Portals</option>
+                <option value="redesign">Redesign</option>
+                <option value="design">UI/UX Design</option>
               </select>
             </label>
             <label className="flex flex-col gap-1.5">

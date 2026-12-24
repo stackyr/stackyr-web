@@ -1,11 +1,11 @@
 export const INPUT_TYPES = [
-  { value: 'cards', label: 'Selectable Cards', desc: 'Visual grid cards with icons & pricing' },
-  { value: 'multi_chips', label: 'Multi-Select Chips', desc: 'Feature toggles with additive cost' },
-  { value: 'radio', label: 'Radio Choice List', desc: 'Single-choice vertical radio list' },
+  { value: 'cards', label: 'Selectable Cards', desc: 'Visual grid cards with icons & dual INR/USD pricing' },
+  { value: 'multi_chips', label: 'Multi-Select Chips', desc: 'Feature toggles with additive INR/USD cost' },
+  { value: 'radio', label: 'Radio Choice List', desc: 'Single-choice list with optional INR/USD add-on' },
   { value: 'select', label: 'Dropdown Select', desc: 'Compact dropdown option list' },
-  { value: 'budget_timeline', label: 'Budget Slider & Timeline', desc: 'Custom min/max range & timeline pills' },
+  { value: 'budget_timeline', label: 'Budget Slider & Timeline', desc: 'Separate INR & USD ranges + timeline pills' },
   { value: 'file_upload', label: 'File Upload & URL', desc: 'Drag-and-drop files + reference URL' },
-  { value: 'contact_group', label: 'Contact Details Block', desc: 'Customizable Name, Email, WhatsApp, Notes + extra fields' },
+  { value: 'contact_group', label: 'Contact Details Block', desc: 'Customizable Name, Email, WhatsApp, Company, Notes + extra fields' },
   { value: 'text', label: 'Short Text Input', desc: 'Single-line answer field' },
   { value: 'textarea', label: 'Long Textarea', desc: 'Multi-line description field' },
   { value: 'email', label: 'Email Input', desc: 'Validated email address field' },
@@ -21,7 +21,7 @@ export const DEFAULT_CONTACT_FIELDS = [
     key: 'contact_name',
     label: 'Full Name',
     type: 'text',
-    placeholder: 'Alex Morgan',
+    placeholder: 'Rohan Sharma',
     enabled: true,
     required: true,
     locked: false,
@@ -41,14 +41,32 @@ export const DEFAULT_CONTACT_FIELDS = [
     type: 'phone',
     placeholder: '+91 98765 43210',
     enabled: true,
+    required: true,
+    locked: false,
+  },
+  {
+    key: 'company_name',
+    label: 'Business / Brand Name',
+    type: 'text',
+    placeholder: 'e.g. Acme Studio Pvt. Ltd.',
+    enabled: true,
+    required: false,
+    locked: false,
+  },
+  {
+    key: 'client_location',
+    label: 'City & Country (for GST / Invoice)',
+    type: 'text',
+    placeholder: 'e.g. Kolkata, India or London, UK',
+    enabled: true,
     required: false,
     locked: false,
   },
   {
     key: 'project_notes',
-    label: 'Additional Project Notes',
+    label: 'Key Requirements, Competitors & Special Notes',
     type: 'textarea',
-    placeholder: 'Share any key goals, integrations, or launch details...',
+    placeholder: 'List must-have pages, competitor links, payment/shipping needs, or launch deadlines...',
     enabled: true,
     required: false,
     locked: false,
@@ -58,29 +76,92 @@ export const DEFAULT_CONTACT_FIELDS = [
 export const DEFAULT_BUDGET_OPTS = {
   show_budget: true,
   budget_label: 'Target Budget Range',
-  minBudget: 1500,
-  maxBudget: 15000,
-  stepBudget: 500,
-  defaultBudget: 3500,
+  // USD slider bounds (International market)
+  minBudget: 300,
+  maxBudget: 6000,
+  stepBudget: 100,
+  defaultBudget: 1200,
+  // INR slider bounds (India domestic market — separate PPP pricing)
+  minBudgetInr: 10000,
+  maxBudgetInr: 250000,
+  stepBudgetInr: 5000,
+  defaultBudgetInr: 45000,
   show_timeline: true,
-  timeline_label: 'Preferred Timeline',
-  timeline_required: false,
-  timelines: ['ASAP (1–2 Weeks)', '2–4 Weeks', '1–2 Months', 'Flexible'],
+  timeline_label: 'Preferred Launch Timeline',
+  timeline_required: true,
+  timelines: ['Urgent (7–10 Days)', '2–3 Weeks', '4–6 Weeks', '2–3 Months', 'Flexible'],
 };
 
 export const DEFAULT_UPLOAD_OPTS = {
   upload_enabled: true,
   upload_required: false,
-  upload_label: 'Drop logos, briefs, or screenshots here',
-  accepted: 'PDF, PNG, JPG, FIG, or DOCX',
+  upload_label: 'Drop logos, brand kits, wireframes, or screenshots here',
+  accepted: 'PDF, PNG, JPG, SVG, FIG, or DOCX',
   maxSizeMB: 10,
   url_enabled: true,
   url_required: false,
-  url_label: 'Inspiration or current website URL',
-  placeholder: 'https://your-reference.com',
+  url_label: 'Current website or inspiration link',
+  placeholder: 'https://your-reference-site.com',
 };
 
 export const LIST_OPTION_TYPES = ['cards', 'multi_chips', 'select', 'radio'];
+
+/**
+ * Helper to resolve an option's numeric amount for the active currency ('INR' | 'USD').
+ * Prefers explicit per-currency fields (price_inr/cost_inr vs price_usd/cost_usd),
+ * falling back cleanly to legacy price/cost fields.
+ */
+export function getOptionAmount(opt, currency = 'INR', rate = 85, mode = 'auto') {
+  if (!opt || typeof opt !== 'object') return 0;
+  const isCost = mode === 'cost' || (mode === 'auto' && ('cost_inr' in opt || 'cost_usd' in opt || 'cost' in opt));
+  const inrKey = isCost ? 'cost_inr' : 'price_inr';
+  const usdKey = isCost ? 'cost_usd' : 'price_usd';
+  const legacyKey = isCost ? 'cost' : 'price';
+
+  if (currency === 'INR') {
+    const explicitInr = opt[inrKey];
+    if (explicitInr !== undefined && explicitInr !== null && explicitInr !== '') {
+      return Number(explicitInr) || 0;
+    }
+    const baseUsd = Number(opt[usdKey] ?? opt[legacyKey] ?? 0);
+    return baseUsd > 0 ? Math.round(baseUsd * (Number(rate) || 85)) : 0;
+  }
+
+  const explicitUsd = opt[usdKey];
+  if (explicitUsd !== undefined && explicitUsd !== null && explicitUsd !== '') {
+    return Number(explicitUsd) || 0;
+  }
+  return Number(opt[legacyKey] ?? 0);
+}
+
+/**
+ * Dual-priced service base price resolver (uses explicit base_price_inr when available,
+ * otherwise matches known web blueprint slugs or falls back to USD * rate).
+ */
+export const DEFAULT_SERVICE_INR_MAP = {
+  'landing-page': 14999,
+  'portfolio-website': 19999,
+  'website-redesign': 22999,
+  'blog-cms-portal': 24999,
+  'business-website': 29999,
+  'e-commerce-store': 49999,
+  'booking-portal': 59999,
+  'web-app-saas': 89999,
+};
+
+export function getServiceDisplayPrice(service, currency = 'INR', rate = 85) {
+  if (!service) return 0;
+  if (currency === 'INR') {
+    if (service.base_price_inr !== undefined && service.base_price_inr !== null && Number(service.base_price_inr) > 0) {
+      return Number(service.base_price_inr);
+    }
+    if (service.slug && DEFAULT_SERVICE_INR_MAP[service.slug]) {
+      return DEFAULT_SERVICE_INR_MAP[service.slug];
+    }
+    return Math.round((Number(service.base_price) || 0) * (Number(rate) || 85));
+  }
+  return Number(service.base_price) || 0;
+}
 
 export function getNormalizedContactFields(options) {
   const fields = options && !Array.isArray(options) && Array.isArray(options.fields)
@@ -93,17 +174,23 @@ export function getNormalizedContactFields(options) {
 export function defaultOptionsForType(type) {
   if (type === 'cards') {
     return [
-      { value: 'option_1', label: 'Option 1', desc: 'Describe this choice...', icon: 'Globe', price: 1500, fullWidth: false },
-      { value: 'option_2', label: 'Option 2', desc: 'Describe this choice...', icon: 'Sparkles', price: 2500, fullWidth: false },
+      { value: 'option_1', label: 'Option 1', desc: 'Describe this choice...', icon: 'Globe', price: 699, price_usd: 699, price_inr: 29999, fullWidth: false },
+      { value: 'option_2', label: 'Option 2', desc: 'Describe this choice...', icon: 'Sparkles', price: 1199, price_usd: 1199, price_inr: 49999, fullWidth: false },
     ];
   }
   if (type === 'multi_chips') {
     return [
-      { value: 'Feature A', label: 'Feature A', icon: 'Zap', cost: 300 },
-      { value: 'Feature B', label: 'Feature B', icon: 'ShieldCheck', cost: 500 },
+      { value: 'Feature A', label: 'Feature A', icon: 'Zap', cost: 140, cost_usd: 140, cost_inr: 6000 },
+      { value: 'Feature B', label: 'Feature B', icon: 'ShieldCheck', cost: 280, cost_usd: 280, cost_inr: 12000 },
     ];
   }
-  if (type === 'radio' || type === 'select') {
+  if (type === 'radio') {
+    return [
+      { value: 'choice_1', label: 'Choice 1', desc: '', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'choice_2', label: 'Choice 2', desc: '', price: 0, price_usd: 0, price_inr: 0 },
+    ];
+  }
+  if (type === 'select') {
     return [
       { value: 'choice_1', label: 'Choice 1', desc: '' },
       { value: 'choice_2', label: 'Choice 2', desc: '' },
@@ -121,3 +208,272 @@ export function defaultOptionsForType(type) {
   if (type === 'text' || type === 'textarea') return { placeholder: 'Type your answer...' };
   return {};
 }
+
+/**
+ * Complete, Web-Only Quotation-Ready Requirement Form (12 steps — zero native mobile apps).
+ * Uses realistic India domestic INR pricing & moderately higher international USD pricing (PPP).
+ */
+export const PRO_WEB_FORM_STEPS = [
+  {
+    step_key: 'project_type',
+    step_order: 1,
+    prompt: 'What type of website or web app are we building for you?',
+    helper_text: 'Choose the closest web category to calibrate your live quotation estimate.',
+    input_type: 'cards',
+    options: [
+      {
+        value: 'business-website',
+        label: 'Business / Corporate Website',
+        desc: 'Modern brand website built to convert visitors into leads.',
+        icon: 'Globe',
+        price: 699,
+        price_usd: 699,
+        price_inr: 29999,
+      },
+      {
+        value: 'landing-page',
+        label: 'Landing Page / Funnel',
+        desc: 'High-converting single page for ads, launches, or campaigns.',
+        icon: 'Zap',
+        price: 349,
+        price_usd: 349,
+        price_inr: 14999,
+      },
+      {
+        value: 'e-commerce-store',
+        label: 'E-Commerce Web Store',
+        desc: 'Online storefront with catalog, cart, checkout & payment gateway.',
+        icon: 'ShoppingBag',
+        price: 1199,
+        price_usd: 1199,
+        price_inr: 49999,
+      },
+      {
+        value: 'web-app-saas',
+        label: 'Custom Web App / SaaS',
+        desc: 'Full-stack web platform with auth, dashboards, billing & APIs.',
+        icon: 'Boxes',
+        price: 2299,
+        price_usd: 2299,
+        price_inr: 89999,
+      },
+      {
+        value: 'booking-portal',
+        label: 'Booking / Directory Portal',
+        desc: 'Appointments, listings, availability calendars & confirmations.',
+        icon: 'Calendar',
+        price: 1399,
+        price_usd: 1399,
+        price_inr: 59999,
+      },
+      {
+        value: 'portfolio-website',
+        label: 'Portfolio / Personal Brand',
+        desc: 'Editorial showcase for creators, studios, coaches & consultants.',
+        icon: 'Sparkles',
+        price: 449,
+        price_usd: 449,
+        price_inr: 19999,
+      },
+      {
+        value: 'blog-cms-portal',
+        label: 'Blog / News / CMS Portal',
+        desc: 'Content-first website with fast publishing, search & SEO.',
+        icon: 'FileText',
+        price: 549,
+        price_usd: 549,
+        price_inr: 24999,
+      },
+      {
+        value: 'website-redesign',
+        label: 'Redesign & Speed Upgrade',
+        desc: 'Modernize an existing website with fresh UI & Core Web Vitals.',
+        icon: 'Wand2',
+        price: 549,
+        price_usd: 549,
+        price_inr: 22999,
+      },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+  {
+    step_key: 'business_goal',
+    step_order: 2,
+    prompt: 'What is the #1 goal for this website?',
+    helper_text: 'Helps us structure conversion flows and recommend the right stack.',
+    input_type: 'radio',
+    options: [
+      { value: 'leads', label: 'Generate Leads & Inquiries', desc: 'Forms, WhatsApp CTA, call bookings & high-converting landing flow.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'sales', label: 'Sell Products or Digital Goods Online', desc: 'Checkout, Razorpay/Stripe, shipping, invoices & order tracking.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'saas_mvp', label: 'Launch a Web App / SaaS MVP', desc: 'User accounts, subscriptions, dashboards & scalable backend.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'bookings', label: 'Accept Bookings or Appointments', desc: 'Time slots, calendar sync, automated email/WhatsApp reminders.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'brand', label: 'Build Brand Authority & Portfolio', desc: 'Premium visual identity, speed, trust badges & case studies.', price: 0, price_usd: 0, price_inr: 0 },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'pages_scope',
+    step_order: 3,
+    prompt: 'Roughly how many pages or web screens do you need?',
+    helper_text: 'Includes Home, About, Services, Contact, Dashboard views, etc.',
+    input_type: 'cards',
+    options: [
+      { value: '1-page', label: '1 Page (Single Scroll)', desc: 'Focused landing page or campaign funnel.', icon: 'FileText', price: 0, price_usd: 0, price_inr: 0 },
+      { value: '3-5-pages', label: '3–5 Core Pages', desc: 'Ideal starter website scope.', icon: 'Layers', price: 0, price_usd: 0, price_inr: 0 },
+      { value: '6-10-pages', label: '6–10 Pages', desc: 'Growing business site with extra landing pages.', icon: 'LayoutGrid', price: 199, price_usd: 199, price_inr: 9000 },
+      { value: '11-20-pages', label: '11–20 Pages / Views', desc: 'Rich corporate site or multi-view web portal.', icon: 'Boxes', price: 399, price_usd: 399, price_inr: 18000 },
+      { value: '20-plus-pages', label: '20+ Pages / Full Web App', desc: 'Large content portal or complex SaaS interface.', icon: 'Database', price: 699, price_usd: 699, price_inr: 32000, fullWidth: true },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+  {
+    step_key: 'design_status',
+    step_order: 4,
+    prompt: 'Do you already have UI designs or branding ready?',
+    helper_text: 'Saves cost if you bring Figma files; or we craft everything from scratch.',
+    input_type: 'cards',
+    options: [
+      { value: 'figma_ready', label: 'Figma / Designs Ready', desc: 'I already have finalized screens ready for development.', icon: 'CheckCircle2', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'custom_uiux', label: 'Need Custom UI/UX Design', desc: 'Bespoke responsive layouts crafted for your brand.', icon: 'Palette', price: 180, price_usd: 180, price_inr: 8000 },
+      { value: 'brand_and_uiux', label: 'Need Brand Kit + UI/UX', desc: 'Logo, color/type system, plus complete website UI.', icon: 'Wand2', price: 340, price_usd: 340, price_inr: 15000, fullWidth: true },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+  {
+    step_key: 'design_vibe',
+    step_order: 5,
+    prompt: 'Which visual style best matches your brand?',
+    helper_text: 'Pick a direction so our design team nails the mood immediately.',
+    input_type: 'cards',
+    options: [
+      { value: 'Minimal & Clean', label: 'Minimal & Clean', desc: 'Crisp typography, airy whitespace, and focused clarity.', icon: 'Sparkles', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'Modern Editorial Dark', label: 'Modern Editorial Dark', desc: 'High-contrast dark surfaces with bold accent lighting.', icon: 'Moon', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'Liquid Glass', label: 'Liquid Glass', desc: 'Frosted translucent cards, soft gradients & pill buttons.', icon: 'Layers', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'Corporate Trust', label: 'Corporate Trust', desc: 'Structured grid engineered for enterprise credibility.', icon: 'Briefcase', price: 0, price_usd: 0, price_inr: 0 },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+  {
+    step_key: 'core_features',
+    step_order: 6,
+    prompt: 'Which web features & integrations do you need?',
+    helper_text: 'Select all that apply — your quotation estimate updates live.',
+    input_type: 'multi_chips',
+    options: [
+      { value: 'Admin Dashboard', label: 'Admin Dashboard / CMS', icon: 'ShieldCheck', cost: 280, cost_usd: 280, cost_inr: 12000 },
+      { value: 'Payment Gateway', label: 'Payment Gateway (Razorpay / Stripe)', icon: 'CreditCard', cost: 180, cost_usd: 180, cost_inr: 7500 },
+      { value: 'User Auth & Roles', label: 'User Auth & Role Access', icon: 'KeyRound', cost: 190, cost_usd: 190, cost_inr: 8000 },
+      { value: 'WhatsApp & Live Chat', label: 'WhatsApp & Live Chat', icon: 'MessageCircle', cost: 90, cost_usd: 90, cost_inr: 4000 },
+      { value: 'Booking & Calendar', label: 'Booking & Calendar', icon: 'Calendar', cost: 250, cost_usd: 250, cost_inr: 11000 },
+      { value: 'AI Chatbot / Search', label: 'AI Chatbot / Smart Search', icon: 'Bot', cost: 350, cost_usd: 350, cost_inr: 15000 },
+      { value: 'Blog / CMS Module', label: 'Blog / News Module', icon: 'FileText', cost: 140, cost_usd: 140, cost_inr: 6500 },
+      { value: 'Multi-Language', label: 'Multi-Language Support', icon: 'Globe', cost: 160, cost_usd: 160, cost_inr: 7000 },
+      { value: 'Email / CRM Automation', label: 'Email / CRM Automation', icon: 'Mail', cost: 140, cost_usd: 140, cost_inr: 6000 },
+      { value: 'Analytics & Pixel', label: 'Analytics, GA4 & Pixel', icon: 'BarChart3', cost: 110, cost_usd: 110, cost_inr: 4500 },
+      { value: 'Third-Party API Sync', label: 'API / Webhook Integration', icon: 'Code2', cost: 220, cost_usd: 220, cost_inr: 9500 },
+      { value: 'SEO & Schema Pack', label: 'Technical SEO & Schema', icon: 'Search', cost: 140, cost_usd: 140, cost_inr: 6000 },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'saas_architecture',
+    step_order: 7,
+    prompt: 'How should we architect your Web App / SaaS?',
+    helper_text: 'Shown only for Custom Web App / SaaS builds.',
+    input_type: 'cards',
+    options: [
+      { value: 'Single-Tenant MVP', label: 'Single-Tenant MVP', desc: 'Individual user accounts, dashboard & fast launch.', icon: 'User', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'Multi-Tenant Teams', label: 'Multi-Tenant Workspaces', desc: 'Organizations, team invites, RBAC & subscription billing.', icon: 'Building2', price: 550, price_usd: 550, price_inr: 25000 },
+    ],
+    depends_on_key: 'project_type',
+    depends_on_value: 'web-app-saas',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'content_status',
+    step_order: 8,
+    prompt: 'Is your website text, photos & product data ready?',
+    helper_text: 'Helps us plan timelines and copywriting effort accurately.',
+    input_type: 'radio',
+    options: [
+      { value: 'content_ready', label: 'Yes — Text & Images Are Ready', desc: 'I will share final copy, logos, and media.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'content_polish', label: 'Partial — Need Light Editing & Stock Assets', desc: 'I have rough notes; please polish & source imagery.', price: 75, price_usd: 75, price_inr: 3500 },
+      { value: 'full_copywriting', label: 'Need Full SEO Copywriting & Visual Assets', desc: 'Write persuasive, conversion-ready content for every page.', price: 150, price_usd: 150, price_inr: 6500 },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'domain_hosting',
+    step_order: 9,
+    prompt: 'How are you handling domain, hosting & maintenance?',
+    helper_text: 'Essential for accurate deployment & annual care lines on your quotation.',
+    input_type: 'radio',
+    options: [
+      { value: 'client_owned', label: 'I Already Have Domain & Hosting', desc: 'We will deploy straight to your account with zero markup.', price: 0, price_usd: 0, price_inr: 0 },
+      { value: 'setup_needed', label: 'Need Domain, SSL & Cloud Setup', desc: 'We configure DNS, SSL, email records & production hosting.', price: 60, price_usd: 60, price_inr: 2500 },
+      { value: 'managed_amc', label: 'Setup + 1-Year Managed Maintenance', desc: 'Hosting management, backups, updates & priority support.', price: 280, price_usd: 280, price_inr: 12000 },
+    ],
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'budget_timeline',
+    step_order: 10,
+    prompt: 'What is your target budget & launch timeline?',
+    helper_text: 'Slide to match your investment range — we will craft your quote to fit.',
+    input_type: 'budget_timeline',
+    options: { ...DEFAULT_BUDGET_OPTS, timelines: [...DEFAULT_BUDGET_OPTS.timelines] },
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+  {
+    step_key: 'reference_assets',
+    step_order: 11,
+    prompt: 'Share any logos, briefs, or reference websites',
+    helper_text: 'Optional — upload PDFs, brand kits, screenshots, or drop an inspiration link.',
+    input_type: 'file_upload',
+    options: { ...DEFAULT_UPLOAD_OPTS },
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: false,
+    is_active: true,
+  },
+  {
+    step_key: 'contact_details',
+    step_order: 12,
+    prompt: 'Where should we send your formal quotation & Order ID?',
+    helper_text: 'Your details appear cleanly on your official PDF quotation and tracker.',
+    input_type: 'contact_group',
+    options: { fields: DEFAULT_CONTACT_FIELDS.map((f) => ({ ...f })) },
+    depends_on_key: '',
+    depends_on_value: '',
+    is_required: true,
+    is_active: true,
+  },
+];

@@ -13,6 +13,7 @@ const CurrencyContext = createContext({
   toggleCurrency: () => {},
   convertFromUsd: (usd) => usd * DEFAULT_USD_TO_INR,
   formatPrice: (usd) => `₹${Math.round((Number(usd) || 0) * DEFAULT_USD_TO_INR).toLocaleString('en-IN')}`,
+  formatDual: (usd, inr) => `₹${Math.round(Number(inr) || (Number(usd) || 0) * DEFAULT_USD_TO_INR).toLocaleString('en-IN')}`,
   formatCompact: (usd) => `₹${Math.round((Number(usd) || 0) * DEFAULT_USD_TO_INR).toLocaleString('en-IN')}`,
 });
 
@@ -125,6 +126,23 @@ export function CurrencyProvider({ children }) {
     [currency, rate]
   );
 
+  const formatDual = useCallback(
+    (usdAmount, inrAmount, { decimals = 0 } = {}) => {
+      if (currency === 'INR') {
+        const hasExplicitInr = inrAmount !== undefined && inrAmount !== null && inrAmount !== '';
+        const inr = hasExplicitInr ? Number(inrAmount) : Math.round((Number(usdAmount) || 0) * rate);
+        return `₹${Math.round(inr).toLocaleString('en-IN')}`;
+      }
+      const hasExplicitUsd = usdAmount !== undefined && usdAmount !== null && usdAmount !== '';
+      const usd = hasExplicitUsd ? Number(usdAmount) : Math.round((Number(inrAmount) || 0) / rate);
+      return `$${usd.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      })}`;
+    },
+    [currency, rate]
+  );
+
   const formatCompact = useCallback(
     (usdAmount) => {
       const num = Number(usdAmount) || 0;
@@ -150,6 +168,7 @@ export function CurrencyProvider({ children }) {
         toggleCurrency,
         convertFromUsd,
         formatPrice,
+        formatDual,
         formatCompact,
       }}
     >

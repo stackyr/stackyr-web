@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
   UserCheck,
   Lock,
+  Wand2,
+  Info,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
@@ -25,9 +27,12 @@ import {
   LIST_OPTION_TYPES,
   DEFAULT_BUDGET_OPTS,
   DEFAULT_UPLOAD_OPTS,
+  PRO_WEB_FORM_STEPS,
   getNormalizedContactFields,
+  getOptionAmount,
   defaultOptionsForType,
 } from '../../lib/formDefaults';
+import { formatDisplayMoney } from '../../lib/quotationPdf';
 import { WaterCard } from '../../components/WaterCard';
 
 const SUB_FIELD_TYPES = [
@@ -42,15 +47,28 @@ const SUB_FIELD_TYPES = [
 
 export function AdminFormBuilder() {
   const { refreshConfig } = useSiteConfig();
-  const { formatPrice, formatCompact } = useCurrency();
+  const { currency, rate } = useCurrency();
   const notify = useToast();
   const [steps, setSteps] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [loadingPreset, setLoadingPreset] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [newTimelineText, setNewTimelineText] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const fmtCurr = (amt) => formatDisplayMoney(amt, currency);
+  const fmtCompactCurr = (amt) => {
+    const num = Number(amt) || 0;
+    if (currency === 'INR') {
+      if (num >= 100000) return `₹${(num / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+      if (num >= 1000) return `₹${Math.round(num / 1000)}k`;
+      return `₹${Math.round(num)}`;
+    }
+    if (num >= 1000) return `$${(num / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    return `$${Math.round(num)}`;
+  };
 
   const normalizeDraft = (step) => {
     if (!step) return null;
@@ -223,6 +241,40 @@ export function AdminFormBuilder() {
     await refreshConfig();
   };
 
+  const handleLoadProWebPreset = async () => {
+    if (!supabase) return;
+    const ok = window.confirm(
+      'Replace your current form steps with the complete 12-step Web-Only Quotation Brief (separate India INR & International USD pricing, zero mobile apps)?\n\nExisting orders will NOT be affected.'
+    );
+    if (!ok) return;
+
+    setLoadingPreset(true);
+    setErrorMsg('');
+    const tid = notify.loading('Installing 12-step Pro Web Brief...');
+    try {
+      const { error: delErr } = await supabase
+        .from('form_steps')
+        .delete()
+        .neq('step_key', '__keep_none__');
+      if (delErr) throw delErr;
+
+      const { error: insErr } = await supabase
+        .from('form_steps')
+        .insert(PRO_WEB_FORM_STEPS);
+      if (insErr) throw insErr;
+
+      await loadSteps();
+      await refreshConfig();
+      notify.update(tid, 'success', 'Loaded 12-step Web-Only Brief with separate INR & USD pricing!');
+    } catch (err) {
+      const msg = err?.message || 'Unable to load preset.';
+      setErrorMsg(msg);
+      notify.update(tid, 'error', msg);
+    } finally {
+      setLoadingPreset(false);
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!draft || !supabase) return;
@@ -276,11 +328,13 @@ export function AdminFormBuilder() {
   const addOption = () => {
     const suffix = Date.now().toString().slice(-3);
     const nextItem =
-      draft?.input_type === 'select' || draft?.input_type === 'radio'
+      draft?.input_type === 'select'
         ? { value: `choice_${suffix}`, label: 'New Option', desc: '' }
-        : draft?.input_type === 'multi_chips'
-          ? { value: `Feature ${suffix}`, label: 'New Feature', icon: 'Sparkles', cost: 250 }
-          : { value: `option_${suffix}`, label: 'New Card Option', desc: 'Short description...', icon: 'Sparkles', price: 0, fullWidth: false };
+        : draft?.input_type === 'radio'
+          ? { value: `choice_${suffix}`, label: 'New Option', desc: '', price: 0, price_usd: 0, price_inr: 0 }
+          : draft?.input_type === 'multi_chips'
+            ? { value: `Feature ${suffix}`, label: 'New Feature', icon: 'Sparkles', cost: 140, cost_usd: 140, cost_inr: 6000 }
+            : { value: `option_${suffix}`, label: 'New Card Option', desc: 'Short description...', icon: 'Sparkles', price: 699, price_usd: 699, price_inr: 29999, fullWidth: false };
     setDraft((prev) => ({
       ...prev,
       options: [...(Array.isArray(prev.options) ? prev.options : []), nextItem],
@@ -388,15 +442,27 @@ export function AdminFormBuilder() {
           </p>
         </div>
 
-        <div className="relative">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setAddMenuOpen((v) => !v)}
-            className="p-btn p-btn-primary px-5 py-2.5 w-full sm:w-auto"
+            disabled={loadingPreset}
+            onClick={handleLoadProWebPreset}
+            className="p-btn px-4 py-2.5 text-[13px] w-full sm:w-auto disabled:opacity-60"
+            title="Loads all 12 web-only quotation steps with separate India INR and International USD pricing"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add New Step</span>
+            {loadingPreset ? <Loader2 className="w-4 h-4 animate-spin text-[#ff5a00]" /> : <Wand2 className="w-4 h-4 text-[#ff5a00]" />}
+            <span>{loadingPreset ? 'Loading...' : 'Load Pro Web Brief (12 Steps)'}</span>
           </button>
+
+          <div className="relative w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setAddMenuOpen((v) => !v)}
+              className="p-btn p-btn-primary px-5 py-2.5 w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Step</span>
+            </button>
 
           {addMenuOpen && (
             <>
@@ -419,7 +485,17 @@ export function AdminFormBuilder() {
               </div>
             </>
           )}
+          </div>
         </div>
+      </div>
+
+      {/* Why INR & USD are priced separately (PPP Guide) */}
+      <div className="rounded-2xl border border-[#ff5a00]/25 bg-[#ff5a00]/[0.06] px-4 py-3 flex items-start gap-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
+        <Info className="w-4 h-4 text-[#ff8a3d] shrink-0 mt-0.5" />
+        <p>
+          <strong className="text-[var(--text)]">Why separate INR (₹) &amp; USD ($) pricing?</strong>{' '}
+          India domestic budgets follow local Purchasing Power Parity (e.g. Business Site ₹29,999), while international clients benchmark against higher Western agency rates and include FX/gateway fees &amp; cross-timezone support (e.g. $699 — moderately higher, never overpriced). Set both fields independently on every option!
+        </p>
       </div>
 
       {errorMsg && (
@@ -864,23 +940,66 @@ export function AdminFormBuilder() {
                             </label>
                           )}
 
-                          {(draft.input_type === 'cards' || draft.input_type === 'multi_chips') && (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                          {(draft.input_type === 'cards' || draft.input_type === 'multi_chips' || draft.input_type === 'radio') && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                              {(draft.input_type === 'cards' || draft.input_type === 'multi_chips') && (
+                                <label className="flex flex-col gap-1">
+                                  <span className="text-[11px] text-[var(--dim)]">Icon</span>
+                                  <select value={opt.icon || 'Sparkles'} onChange={(e) => updateOption(idx, 'icon', e.target.value)} className="glass-input px-3 py-2 text-[13px]">
+                                    {ICON_OPTIONS.map((ic) => <option key={ic} value={ic}>{ic}</option>)}
+                                  </select>
+                                </label>
+                              )}
                               <label className="flex flex-col gap-1">
-                                <span className="text-[11px] text-[var(--dim)]">Icon</span>
-                                <select value={opt.icon || 'Sparkles'} onChange={(e) => updateOption(idx, 'icon', e.target.value)} className="glass-input px-3 py-2 text-[13px]">
-                                  {ICON_OPTIONS.map((ic) => <option key={ic} value={ic}>{ic}</option>)}
-                                </select>
-                              </label>
-                              <label className="flex flex-col gap-1">
-                                <span className="text-[11px] text-[var(--dim)]">
-                                  {draft.input_type === 'multi_chips' ? 'Add-on Cost ($)' : 'Base Price ($)'}
+                                <span className="text-[11px] text-[#ff8a3d] font-semibold">
+                                  {draft.input_type === 'multi_chips' ? 'India Add-on (INR ₹)' : 'India Price (INR ₹)'}
                                 </span>
                                 <input
                                   type="number"
                                   min="0"
-                                  value={draft.input_type === 'multi_chips' ? (opt.cost ?? 0) : (opt.price ?? 0)}
-                                  onChange={(e) => updateOption(idx, draft.input_type === 'multi_chips' ? 'cost' : 'price', Number(e.target.value) || 0)}
+                                  value={
+                                    draft.input_type === 'multi_chips'
+                                      ? (opt.cost_inr ?? '')
+                                      : (opt.price_inr ?? '')
+                                  }
+                                  placeholder="e.g. 29999"
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    updateOption(
+                                      idx,
+                                      draft.input_type === 'multi_chips' ? 'cost_inr' : 'price_inr',
+                                      raw === '' ? '' : Number(raw)
+                                    );
+                                  }}
+                                  className="glass-input px-3 py-2 font-mono text-[13px]"
+                                />
+                              </label>
+                              <label className="flex flex-col gap-1">
+                                <span className="text-[11px] text-emerald-400 font-semibold">
+                                  {draft.input_type === 'multi_chips' ? 'Global Add-on (USD $)' : 'Global Price (USD $)'}
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={
+                                    draft.input_type === 'multi_chips'
+                                      ? (opt.cost_usd ?? opt.cost ?? 0)
+                                      : (opt.price_usd ?? opt.price ?? 0)
+                                  }
+                                  onChange={(e) => {
+                                    const num = Number(e.target.value) || 0;
+                                    const isChip = draft.input_type === 'multi_chips';
+                                    setDraft((prev) => {
+                                      const next = [...(Array.isArray(prev.options) ? prev.options : [])];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        ...(isChip
+                                          ? { cost: num, cost_usd: num }
+                                          : { price: num, price_usd: num }),
+                                      };
+                                      return { ...prev, options: next };
+                                    });
+                                  }}
                                   className="glass-input px-3 py-2 font-mono text-[13px]"
                                 />
                               </label>
@@ -918,23 +1037,48 @@ export function AdminFormBuilder() {
                     <input type="text" value={objOptions.budget_label ?? DEFAULT_BUDGET_OPTS.budget_label} onChange={(e) => setDraft({ ...draft, options: { ...objOptions, budget_label: e.target.value } })} className="glass-input px-3 py-2 text-[13px]" />
                   </label>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {[
-                      { key: 'minBudget', label: 'Min ($)' },
-                      { key: 'maxBudget', label: 'Max ($)' },
-                      { key: 'stepBudget', label: 'Step ($)' },
-                      { key: 'defaultBudget', label: 'Default ($)' },
-                    ].map((f) => (
-                      <label key={f.key} className="flex flex-col gap-1">
-                        <span className="text-[11px] text-[var(--dim)]">{f.label}</span>
-                        <input
-                          type="number"
-                          value={objOptions[f.key] ?? DEFAULT_BUDGET_OPTS[f.key]}
-                          onChange={(e) => setDraft({ ...draft, options: { ...objOptions, [f.key]: Number(e.target.value) || 0 } })}
-                          className="glass-input px-3 py-2 font-mono text-[13px]"
-                        />
-                      </label>
-                    ))}
+                  <div className="flex flex-col gap-2">
+                    <span className="text-[11.5px] font-semibold text-[#ff8a3d]">India Budget Slider (INR ₹)</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { key: 'minBudgetInr', label: 'Min (₹)' },
+                        { key: 'maxBudgetInr', label: 'Max (₹)' },
+                        { key: 'stepBudgetInr', label: 'Step (₹)' },
+                        { key: 'defaultBudgetInr', label: 'Default (₹)' },
+                      ].map((f) => (
+                        <label key={f.key} className="flex flex-col gap-1">
+                          <span className="text-[11px] text-[var(--dim)]">{f.label}</span>
+                          <input
+                            type="number"
+                            value={objOptions[f.key] ?? DEFAULT_BUDGET_OPTS[f.key]}
+                            onChange={(e) => setDraft({ ...draft, options: { ...objOptions, [f.key]: Number(e.target.value) || 0 } })}
+                            className="glass-input px-3 py-2 font-mono text-[13px]"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 pt-2 border-t border-[var(--line)]/60">
+                    <span className="text-[11.5px] font-semibold text-emerald-400">International Budget Slider (USD $)</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { key: 'minBudget', label: 'Min ($)' },
+                        { key: 'maxBudget', label: 'Max ($)' },
+                        { key: 'stepBudget', label: 'Step ($)' },
+                        { key: 'defaultBudget', label: 'Default ($)' },
+                      ].map((f) => (
+                        <label key={f.key} className="flex flex-col gap-1">
+                          <span className="text-[11px] text-[var(--dim)]">{f.label}</span>
+                          <input
+                            type="number"
+                            value={objOptions[f.key] ?? DEFAULT_BUDGET_OPTS[f.key]}
+                            onChange={(e) => setDraft({ ...draft, options: { ...objOptions, [f.key]: Number(e.target.value) || 0 } })}
+                            className="glass-input px-3 py-2 font-mono text-[13px]"
+                          />
+                        </label>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-3 pt-3 border-t border-[var(--line)]">
@@ -1107,9 +1251,9 @@ export function AdminFormBuilder() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[14px] text-[var(--text)] truncate">{opt.label || opt.value}</span>
-                          {opt.price > 0 && (
+                          {getOptionAmount(opt, currency, rate, 'price') > 0 && (
                             <span className="font-mono text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00]/12 text-[#ff8a3d] shrink-0">
-                              {formatPrice(opt.price)}
+                              {fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
                             </span>
                           )}
                         </div>
@@ -1126,8 +1270,8 @@ export function AdminFormBuilder() {
                     <span key={idx} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[12.5px] text-[var(--text)]">
                       <DynamicIcon name={opt.icon} className="w-3.5 h-3.5 text-[#ff8a3d]" />
                       <span>{opt.label || opt.value}</span>
-                      {opt.cost > 0 && (
-                        <span className="font-mono text-[11px] text-[var(--muted)]">+{formatPrice(opt.cost)}</span>
+                      {getOptionAmount(opt, currency, rate, 'cost') > 0 && (
+                        <span className="font-mono text-[11px] text-[var(--muted)]">+{fmtCurr(getOptionAmount(opt, currency, rate, 'cost'))}</span>
                       )}
                     </span>
                   ))}
@@ -1139,8 +1283,15 @@ export function AdminFormBuilder() {
                   {optionsArray.map((opt, idx) => (
                     <div key={idx} className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 flex items-start gap-2.5 text-[13px]">
                       <span className="w-4 h-4 rounded-full border-2 border-[var(--muted)] mt-0.5 shrink-0" />
-                      <div>
-                        <span className="font-semibold text-[var(--text)]">{opt.label || opt.value}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--text)]">{opt.label || opt.value}</span>
+                          {getOptionAmount(opt, currency, rate, 'price') > 0 && (
+                            <span className="font-mono text-[11px] text-[#ff8a3d] shrink-0">
+                              +{fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
+                            </span>
+                          )}
+                        </div>
                         {opt.desc && <p className="text-[11.5px] text-[var(--muted)]">{opt.desc}</p>}
                       </div>
                     </div>
@@ -1165,12 +1316,14 @@ export function AdminFormBuilder() {
                     <div className="flex flex-col gap-2">
                       <div className="flex items-center justify-between text-[13px]">
                         <span className="font-semibold text-[var(--text)]">{objOptions.budget_label || 'Target Budget Range'}</span>
-                        <span className="font-mono font-bold text-[#ff8a3d]">{formatPrice(objOptions.defaultBudget ?? 3500)}</span>
+                        <span className="font-mono font-bold text-[#ff8a3d]">
+                          {fmtCurr(currency === 'INR' ? (objOptions.defaultBudgetInr ?? 45000) : (objOptions.defaultBudget ?? 1200))}
+                        </span>
                       </div>
                       <input type="range" readOnly min={0} max={100} value={35} className="w-full accent-[#ff5a00]" />
                       <div className="flex justify-between font-mono text-[11px] text-[var(--dim)]">
-                        <span>{formatCompact(objOptions.minBudget ?? 1500)}</span>
-                        <span>{formatCompact(objOptions.maxBudget ?? 15000)}+</span>
+                        <span>{fmtCompactCurr(currency === 'INR' ? (objOptions.minBudgetInr ?? 10000) : (objOptions.minBudget ?? 300))}</span>
+                        <span>{fmtCompactCurr(currency === 'INR' ? (objOptions.maxBudgetInr ?? 250000) : (objOptions.maxBudget ?? 6000))}+</span>
                       </div>
                     </div>
                   )}

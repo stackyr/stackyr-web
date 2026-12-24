@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CheckCircle2, Loader2, Send, MessageCircle, X, ExternalLink, Mail, Phone } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { getServiceDisplayPrice } from '../lib/formDefaults';
+import { formatDisplayMoney } from '../lib/quotationPdf';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
 import { isValidEmail, isValidName, isValidPhone, sanitizeSafeUrl, sanitizeText } from '../lib/validation';
@@ -153,8 +155,8 @@ function ProcessScene({ index }) {
         <circle cx="70" cy="183" r="10" fill="#2b241e" />
         <rect x="67" y="177" width="6" height="9" rx="3" fill="#ff8a3d" />
         <g fill="#a8998a" fontFamily="Bricolage Grotesque, sans-serif" fontSize="12">
-          <text x="40" y="238">Try: “custom e-commerce storefront”</text>
-          <text x="40" y="258">“iOS + Android booking app”</text>
+          <text x="40" y="238">Try: “custom e-commerce web store”</text>
+          <text x="40" y="258">“multi-tenant SaaS web app”</text>
         </g>
       </svg>
     );
@@ -280,7 +282,7 @@ function WordBlur({ text, startDelay = 0.95 }) {
 
 export function HomePage() {
   const { settings, services, getPage, loading, error, refreshConfig } = useSiteConfig();
-  const { formatPrice } = useCurrency();
+  const { currency, rate } = useCurrency();
   const notify = useToast();
   const page = getPage('home');
   const content = page?.content_json || {};
@@ -725,7 +727,7 @@ export function HomePage() {
                 <span className="text-[14px] text-[#ff8a3d] pt-2 font-medium">(140+)</span>
               </div>
               <p className="w-full lg:w-[58%] max-w-[600px] text-[20px] sm:text-[26px] font-medium leading-[1.3] lg:text-right text-[var(--text)] text-balance">
-                {content.showcase_subheading || 'Real products shipped for SaaS teams, stores, and mobile brands.'}
+                {content.showcase_subheading || 'Real web products shipped for SaaS teams, online stores, and growing brands.'}
               </p>
             </div>
 
@@ -1109,7 +1111,7 @@ export function HomePage() {
                       {srv.title}
                     </h3>
                     <div className="peelo-plan-price">
-                      {formatPrice(srv.base_price)}
+                      {formatDisplayMoney(getServiceDisplayPrice(srv, currency, rate), currency)}
                       <small className={`block text-[14px] font-sans mt-1.5 ${isHot ? 'text-[#3a1500]' : 'text-[var(--muted)]'}`}>
                         starting · {srv.timeline}
                       </small>

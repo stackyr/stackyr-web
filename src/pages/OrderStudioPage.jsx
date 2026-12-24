@@ -32,7 +32,10 @@ import {
   DEFAULT_BUDGET_OPTS,
   DEFAULT_UPLOAD_OPTS,
   getNormalizedContactFields,
+  getOptionAmount,
+  getServiceDisplayPrice,
 } from '../lib/formDefaults';
+import { formatDisplayMoney } from '../lib/quotationPdf';
 import { BrandMark } from '../components/BrandMark';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
@@ -126,10 +129,22 @@ export function OrderStudioPage() {
 
   const currentStep = visibleSteps[currentIdx] || null;
 
+  const fmtCurr = (amt, curr = currency) => formatDisplayMoney(amt, curr);
+  const fmtCompactCurr = (amt, curr = currency) => {
+    const num = Number(amt) || 0;
+    if (curr === 'INR') {
+      if (num >= 100000) return `₹${(num / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+      if (num >= 1000) return `₹${Math.round(num / 1000)}k`;
+      return `₹${Math.round(num)}`;
+    }
+    if (num >= 1000) return `$${(num / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    return `$${Math.round(num)}`;
+  };
+
   // Compact AI context reaction + smooth blur-fade-slide choreography on every step
   const aiReaction = useMemo(() => {
     if (currentIdx === 0 || !visibleSteps[currentIdx - 1]) {
-      return 'AI Architect ready — let’s build your scope.';
+      return 'AI Architect ready — let’s scope your website or web app.';
     }
     const prevStep = visibleSteps[currentIdx - 1];
     const prevVal = answers[prevStep.step_key];
@@ -143,7 +158,10 @@ export function OrderStudioPage() {
         : 'Skipped extras — keeping things lean!';
     }
     if (prevStep.input_type === 'budget_timeline') {
-      const b = answers.budget_amount ? formatPrice(answers.budget_amount) : 'custom budget';
+      const activeBud = currency === 'INR'
+        ? (answers.budget_amount_inr || answers.budget_amount)
+        : (answers.budget_amount_usd || answers.budget_amount);
+      const b = activeBud ? formatDisplayMoney(activeBud, currency) : 'custom budget';
       const t = answers.timeline || 'flexible timeline';
       return `Noted — ${b} · ${t}.`;
     }
@@ -156,7 +174,7 @@ export function OrderStudioPage() {
       return `Nice pick — ${prevVal.slice(0, 32)}${prevVal.length > 32 ? '…' : ''}!`;
     }
     return 'Noted! Next quick question:';
-  }, [currentIdx, visibleSteps, answers, services, attachments.length]);
+  }, [currentIdx, visibleSteps, answers, services, attachments.length, currency]);
 
   // Compact history pills for already-answered steps so user can jump back & edit
   const historyChips = useMemo(() => {
@@ -169,8 +187,11 @@ export function OrderStudioPage() {
       } else if (Array.isArray(raw)) {
         summary = raw.length > 0 ? `${raw.length} selected` : 'Skipped';
       } else if (s.input_type === 'budget_timeline') {
-        summary = answers.budget_amount
-          ? formatPrice(answers.budget_amount)
+        const activeBud = currency === 'INR'
+          ? (answers.budget_amount_inr || answers.budget_amount)
+          : (answers.budget_amount_usd || answers.budget_amount);
+        summary = activeBud
+          ? formatDisplayMoney(activeBud, currency)
           : answers.timeline || 'Budget set';
       } else if (s.input_type === 'file_upload') {
         summary = attachments.length > 0 ? `${attachments.length} file(s)` : 'No files';
@@ -181,10 +202,11 @@ export function OrderStudioPage() {
       }
       return { idx, label: summary };
     });
-  }, [visibleSteps, currentIdx, answers, services, attachments.length]);
+  }, [visibleSteps, currentIdx, answers, services, attachments.length, currency]);
 
   const estimateSummary = useMemo(() => {
-    let base = 0;
+    let baseUsd = 0;
+    let baseInr = 0;
     let serviceTitle = '';
     const projectTypeVal = answers.project_type;
     const projectStep = formSteps.find((s) => s.step_key === 'project_type');
@@ -194,12 +216,14 @@ export function OrderStudioPage() {
         (o) => o.value === projectTypeVal || o.label === projectTypeVal
       );
       const matchedSrv = services.find((s) => s.slug === projectTypeVal);
-      if (matchedSrv) {
-        base += Number(matchedSrv.base_price) || 0;
+      if (matchedOpt) {
+        baseUsd += getOptionAmount(matchedOpt, 'USD', rate, 'price');
+        baseInr += getOptionAmount(matchedOpt, 'INR', rate, 'price');
+        serviceTitle = matchedOpt.label || matchedSrv?.title || projectTypeVal;
+      } else if (matchedSrv) {
+        baseUsd += getServiceDisplayPrice(matchedSrv, 'USD', rate);
+        baseInr += getServiceDisplayPrice(matchedSrv, 'INR', rate);
         serviceTitle = matchedSrv.title;
-      } else if (matchedOpt) {
-        base += Number(matchedOpt.price) || 0;
-        serviceTitle = matchedOpt.label || projectTypeVal;
       } else {
         serviceTitle = projectTypeVal;
       }
@@ -212,15 +236,28 @@ export function OrderStudioPage() {
       if (Array.isArray(val)) {
         val.forEach((v) => {
           const opt = opts.find((o) => o.value === v || o.label === v);
-          if (opt) base += Number(opt.cost || opt.price || 0);
+          if (opt) {
+            baseUsd += getOptionAmount(opt, 'USD', rate, 'auto');
+            baseInr += getOptionAmount(opt, 'INR', rate, 'auto');
+          }
         });
       } else if (val) {
         const opt = opts.find((o) => o.value === val || o.label === val);
-        if (opt) base += Number(opt.price || opt.cost || 0);
+        if (opt) {
+          baseUsd += getOptionAmount(opt, 'USD', rate, 'auto');
+          baseInr += getOptionAmount(opt, 'INR', rate, 'auto');
+        }
       }
     });
 
-    const numericBase = Number(answers.budget_amount) || base || 0;
+    const userBudgetCurr =
+      currency === 'INR'
+        ? Number(answers.budget_amount_inr || 0)
+        : Number(answers.budget_amount_usd || 0);
+
+    const estimatedBase = currency === 'INR' ? baseInr : baseUsd;
+    const numericBase = userBudgetCurr > 0 ? userBudgetCurr : estimatedBase;
+
     const discountAmount = appliedCoupon
       ? appliedCoupon.discount_type === 'percent'
         ? Math.min(
@@ -228,30 +265,43 @@ export function OrderStudioPage() {
             appliedCoupon.max_discount !== null && appliedCoupon.max_discount !== undefined
               ? Math.min(
                   Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100),
-                  Number(appliedCoupon.max_discount)
+                  currency === 'INR'
+                    ? Math.round(Number(appliedCoupon.max_discount) * rate)
+                    : Number(appliedCoupon.max_discount)
                 )
               : Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100)
           )
-        : Math.min(numericBase, Number(appliedCoupon.discount_value) || 0)
+        : Math.min(
+            numericBase,
+            currency === 'INR'
+              ? Math.round((Number(appliedCoupon.discount_value) || 0) * rate)
+              : Number(appliedCoupon.discount_value) || 0
+          )
       : 0;
     const finalTotal = Math.max(0, numericBase - discountAmount);
+    const finalUsd = currency === 'USD' ? finalTotal : baseUsd;
+    const finalInr = currency === 'INR' ? finalTotal : baseInr;
 
     const targetBudget =
-      numericBase > 0 ? formatPrice(numericBase) : 'Calibrating...';
+      numericBase > 0 ? formatDisplayMoney(numericBase, currency) : 'Calibrating...';
 
     return {
       serviceTitle: serviceTitle || 'Not selected yet',
-      estimatedBase: base,
+      estimatedBase,
+      baseUsd,
+      baseInr,
       numericBase,
       discountAmount,
       finalTotal,
+      finalUsd,
+      finalInr,
       displayBudget: targetBudget,
-      displayFinal: numericBase > 0 ? formatPrice(finalTotal) : 'Calibrating...',
+      displayFinal: numericBase > 0 ? formatDisplayMoney(finalTotal, currency) : 'Calibrating...',
       features: Array.isArray(answers.core_features) ? answers.core_features : [],
       designVibe: answers.design_vibe || '—',
-      timeline: answers.timeline || '2–4 Weeks',
+      timeline: answers.timeline || '2–3 Weeks',
     };
-  }, [answers, formSteps, services, appliedCoupon, formatPrice]);
+  }, [answers, formSteps, services, appliedCoupon, currency, rate]);
 
   const applyCoupon = async (overrideCode) => {
     const code = String(overrideCode !== undefined ? overrideCode : couponInput)
@@ -469,12 +519,11 @@ export function OrderStudioPage() {
     const tid = notify.loading('Submitting your project brief...');
     try {
       const orderCode = generateOrderCode();
-      const budgetStr = answers.budget_amount
-        ? formatPrice(answers.budget_amount)
-        : estimateSummary.estimatedBase > 0
-        ? formatPrice(estimateSummary.estimatedBase)
-        : '';
-      const timelineStr = answers.timeline || '2–4 Weeks';
+      const budgetStr =
+        estimateSummary.numericBase > 0
+          ? fmtCurr(estimateSummary.numericBase)
+          : '';
+      const timelineStr = answers.timeline || '2–3 Weeks';
 
       // Always bind order ownership & email strictly to the verified authenticated JWT session
       const verifiedEmail = String(user.email || '').trim().toLowerCase();
@@ -482,7 +531,9 @@ export function OrderStudioPage() {
         ...answers,
         preferred_currency: currency,
         exchange_rate: Number(rate) || 85,
-        estimated_usd: estimateSummary.numericBase > 0 ? estimateSummary.numericBase : undefined,
+        estimated_inr: estimateSummary.finalInr > 0 ? estimateSummary.finalInr : estimateSummary.baseInr || undefined,
+        estimated_usd: estimateSummary.finalUsd > 0 ? estimateSummary.finalUsd : estimateSummary.baseUsd || undefined,
+        final_estimate_currency: currency,
         contact_name: sanitizeText(answers.contact_name || profile?.full_name || 'Client', 100),
         contact_email: verifiedEmail,
         contact_phone: sanitizeText(answers.contact_phone || '', 30),
@@ -509,7 +560,7 @@ export function OrderStudioPage() {
         attachments,
         budget:
           appliedCoupon && estimateSummary.numericBase > 0
-            ? `${formatPrice(estimateSummary.finalTotal)} (${appliedCoupon.code} applied)`
+            ? `${fmtCurr(estimateSummary.finalTotal)} (${appliedCoupon.code} applied)`
             : budgetStr,
         timeline: timelineStr,
         coupon_code: appliedCoupon?.code || '',
@@ -519,7 +570,7 @@ export function OrderStudioPage() {
           {
             status: 'Received',
             note: appliedCoupon
-              ? `Project brief logged via AI Order Studio (${currency}, Coupon ${appliedCoupon.code}: -${formatPrice(estimateSummary.discountAmount)})`
+              ? `Project brief logged via AI Order Studio (${currency}, Coupon ${appliedCoupon.code}: -${fmtCurr(estimateSummary.discountAmount)})`
               : `Project brief logged via AI Order Studio (${currency})`,
             timestamp: new Date().toISOString(),
           },
@@ -807,9 +858,9 @@ export function OrderStudioPage() {
                                         <h3 className="font-headline text-title-md text-light-on-surface dark:text-white">
                                           {opt.label}
                                         </h3>
-                                        {opt.price > 0 && (
+                                        {getOptionAmount(opt, currency, rate, 'price') > 0 && (
                                           <span className="cut-badge px-2.5 py-0.5 bg-orange-500/10 font-mono text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
-                                            {formatPrice(opt.price)}
+                                            {fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
                                           </span>
                                         )}
                                       </div>
@@ -863,9 +914,9 @@ export function OrderStudioPage() {
                                       className={`w-4 h-4 ${isSelected ? 'text-white dark:text-zinc-950' : 'text-orange-500'}`}
                                     />
                                     <span>{opt.label}</span>
-                                    {opt.cost > 0 && (
+                                    {getOptionAmount(opt, currency, rate, 'cost') > 0 && (
                                       <span className={`font-mono text-label-sm ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
-                                        +{formatPrice(opt.cost)}
+                                        +{fmtCurr(getOptionAmount(opt, currency, rate, 'cost'))}
                                       </span>
                                     )}
                                   </motion.button>
@@ -878,11 +929,14 @@ export function OrderStudioPage() {
 
                       {currentStep.input_type === 'budget_timeline' && (() => {
                         const cfg = { ...DEFAULT_BUDGET_OPTS, ...(currentStep.options && !Array.isArray(currentStep.options) ? currentStep.options : {}) };
-                        const minB = Number(cfg.minBudget ?? 1500);
-                        const maxB = Number(cfg.maxBudget ?? 15000);
-                        const stepB = Number(cfg.stepBudget ?? 500);
+                        const isInr = currency === 'INR';
+                        const minB = Number(isInr ? (cfg.minBudgetInr ?? 10000) : (cfg.minBudget ?? 300));
+                        const maxB = Number(isInr ? (cfg.maxBudgetInr ?? 250000) : (cfg.maxBudget ?? 6000));
+                        const stepB = Number(isInr ? (cfg.stepBudgetInr ?? 5000) : (cfg.stepBudget ?? 100));
+                        const answerKey = isInr ? 'budget_amount_inr' : 'budget_amount_usd';
+                        const fallbackDefault = isInr ? (cfg.defaultBudgetInr ?? 45000) : (cfg.defaultBudget ?? 1200);
                         const currentBudget = Number(
-                          answers.budget_amount ?? (estimateSummary.estimatedBase || cfg.defaultBudget || 3500)
+                          answers[answerKey] || (estimateSummary.estimatedBase > 0 ? estimateSummary.estimatedBase : fallbackDefault)
                         );
                         const timelines = Array.isArray(cfg.timelines)
                           ? cfg.timelines
@@ -897,12 +951,12 @@ export function OrderStudioPage() {
                             <WaterCard variant="lg" interactive={false} className="p-6 gap-6">
                               {cfg.show_budget !== false && (
                                 <div className="flex flex-col gap-3">
-                                  <div className="flex items-center justify-between">
+                                  <div className="flex items-center justify-between gap-2">
                                     <label htmlFor="budget-slider" className="font-headline text-title-md">
-                                      {cfg.budget_label || 'Target Budget Range'}
+                                      {cfg.budget_label || 'Target Budget Range'} ({currency})
                                     </label>
                                     <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
-                                      {formatPrice(currentBudget)}
+                                      {fmtCurr(currentBudget)}
                                     </span>
                                   </div>
                                   <input
@@ -912,13 +966,13 @@ export function OrderStudioPage() {
                                     max={maxB}
                                     step={stepB}
                                     value={Math.min(maxB, Math.max(minB, currentBudget))}
-                                    onChange={(e) => setAnswer('budget_amount', Number(e.target.value))}
+                                    onChange={(e) => setAnswer(answerKey, Number(e.target.value))}
                                     className="w-full accent-orange-500 cursor-pointer h-2"
                                   />
                                   <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
-                                    <span>{formatCompact(minB)}</span>
-                                    <span>{formatCompact(Math.round((minB + maxB) / 2))}</span>
-                                    <span>{formatCompact(maxB)}+</span>
+                                    <span>{fmtCompactCurr(minB)}</span>
+                                    <span>{fmtCompactCurr(Math.round((minB + maxB) / 2))}</span>
+                                    <span>{fmtCompactCurr(maxB)}+</span>
                                   </div>
                                 </div>
                               )}
@@ -1138,8 +1192,15 @@ export function OrderStudioPage() {
                                 }`}>
                                   {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a00]" />}
                                 </span>
-                                <span className="min-w-0">
-                                  <span className="block font-semibold text-[14.5px] text-[var(--text)]">{opt.label}</span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-[14.5px] text-[var(--text)]">{opt.label}</span>
+                                    {getOptionAmount(opt, currency, rate, 'price') > 0 && (
+                                      <span className="font-mono text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00]/12 text-[#ff8a3d] shrink-0">
+                                        +{fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
+                                      </span>
+                                    )}
+                                  </span>
                                   {opt.desc && <span className="block text-[12.5px] text-[var(--muted)] mt-0.5">{opt.desc}</span>}
                                 </span>
                               </motion.button>
@@ -1298,7 +1359,7 @@ export function OrderStudioPage() {
                                   : `${formatPrice(appliedCoupon.discount_value)} off`}
                               </span>
                               <span className="font-mono font-bold">
-                                -{formatPrice(estimateSummary.discountAmount)}
+                                -{fmtCurr(estimateSummary.discountAmount)}
                               </span>
                             </div>
                           )}
@@ -1405,7 +1466,7 @@ export function OrderStudioPage() {
                           <span className="line-through text-[var(--dim)] mr-1.5">
                             {estimateSummary.displayBudget}
                           </span>
-                          -{formatPrice(estimateSummary.discountAmount)} ({appliedCoupon.code})
+                          -{fmtCurr(estimateSummary.discountAmount)} ({appliedCoupon.code})
                         </p>
                       )}
                     </div>
@@ -1489,7 +1550,7 @@ export function OrderStudioPage() {
                 </div>
                 {appliedCoupon && estimateSummary.discountAmount > 0 && (
                   <p className="text-right font-mono text-[12px] text-emerald-400">
-                    Saved {formatPrice(estimateSummary.discountAmount)} with {appliedCoupon.code}
+                    Saved {fmtCurr(estimateSummary.discountAmount)} with {appliedCoupon.code}
                   </p>
                 )}
               </div>
