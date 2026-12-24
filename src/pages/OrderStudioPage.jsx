@@ -1031,7 +1031,7 @@ export function OrderStudioPage() {
                             type="text"
                             value={answers[currentStep.step_key] || ''}
                             onChange={(e) => setAnswer(currentStep.step_key, e.target.value)}
-                            placeholder="Type your answer..."
+                            placeholder={currentStep.options?.placeholder || 'Type your answer...'}
                             className="glass-input w-full px-4 py-3"
                           />
                         </WaterCard>
@@ -1049,7 +1049,7 @@ export function OrderStudioPage() {
                             rows={4}
                             value={answers[currentStep.step_key] || ''}
                             onChange={(e) => setAnswer(currentStep.step_key, e.target.value)}
-                            placeholder="Share your thoughts..."
+                            placeholder={currentStep.options?.placeholder || 'Share your thoughts...'}
                             className="glass-input w-full px-4 py-3"
                           />
                         </WaterCard>
