@@ -9,6 +9,8 @@ import { SiteModeGate } from './components/SiteModeGate';
 import { AdminLayout } from './components/AdminLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { SplashLoader } from './components/SplashLoader';
+import { ScrollToTop } from './components/ScrollToTop';
+import { CompleteProfileModal } from './components/CompleteProfileModal';
 
 import { HomePage } from './pages/HomePage';
 import { ServicesPage } from './pages/ServicesPage';
@@ -38,6 +40,8 @@ export function App() {
         <AuthProvider>
           <SplashLoader />
           <BrowserRouter>
+            <ScrollToTop />
+            <CompleteProfileModal />
             <Routes>
               {/* Public Routes with Floating Navbar + Footer (gated by SiteModeGate) */}
               <Route
