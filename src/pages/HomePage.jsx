@@ -39,9 +39,9 @@ const DEFAULT_TEAM = [
   },
   {
     name: 'Elena Vance',
-    role: 'Mobile & Growth',
+    role: 'SEO & Growth Lead',
     initials: 'EV',
-    tag: 'Launch',
+    tag: 'Growth',
     bg: '#ffb37a',
     fg: '#140800',
   },

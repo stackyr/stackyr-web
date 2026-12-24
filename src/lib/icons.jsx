@@ -75,7 +75,6 @@ export const ICON_OPTIONS = [
   'Globe',
   'ShoppingBag',
   'Boxes',
-  'Smartphone',
   'Wand2',
   'Layers',
   'ShieldCheck',

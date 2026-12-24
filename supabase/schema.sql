@@ -1453,7 +1453,7 @@ VALUES
     ],
     "cta_banner": {
       "title": "Ready to Stack Your Next Digital Product?",
-      "subtitle": "Launch our conversational AI assistant to scope your website, store, or app in under two minutes.",
+      "subtitle": "Launch our conversational AI assistant to scope your website, e-commerce store, or web app in under two minutes.",
       "button_text": "Launch AI Requirement Assistant"
     }
   }'::jsonb,
@@ -1476,7 +1476,7 @@ VALUES
       {"label": "Code Ownership", "value": "100%"}
     ]
   }'::jsonb,
-  E'## Our Philosophy\n\nGreat software should not require weeks of sales calls just to understand scope and budget. At **STACKYR Web**, every engagement starts inside our interactive AI Order Studio, pairing instant scope calibration with senior engineering review.\n\n## How We Build\n\n- **Modern Foundations**: React, Next.js, Tailwind CSS, Supabase, PostgreSQL, and native-grade mobile architectures.\n- **Weekly Staging Previews**: Every milestone is visible in your live Order Tracker so you never wonder where your build stands.\n- **Full Ownership**: Upon completion, 100% of repositories, design tokens, and cloud configurations transfer directly to you.\n\n## Our Team\n\nFounded by product architects and full-stack engineers, we work as an embedded build squad for ambitious founders, startups, and modern enterprises.',
+  E'## Our Philosophy\n\nGreat software should not require weeks of sales calls just to understand scope and budget. At **STACKYR Web**, every engagement starts inside our interactive AI Order Studio, pairing instant scope calibration with senior engineering review.\n\n## How We Build\n\n- **Modern Foundations**: React, Next.js, Tailwind CSS, Supabase, PostgreSQL, and scalable cloud & edge architectures.\n- **Weekly Staging Previews**: Every milestone is visible in your live Order Tracker so you never wonder where your build stands.\n- **Full Ownership**: Upon completion, 100% of repositories, design tokens, and cloud configurations transfer directly to you.\n\n## Our Team\n\nFounded by product architects and full-stack engineers, we work as an embedded build squad for ambitious founders, startups, and modern enterprises.',
   TRUE
 ),
 (
