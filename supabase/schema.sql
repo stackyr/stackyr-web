@@ -147,7 +147,11 @@ CREATE TABLE IF NOT EXISTS public.form_steps (
   step_order INTEGER NOT NULL DEFAULT 1,
   prompt TEXT NOT NULL,
   helper_text TEXT NOT NULL DEFAULT '',
-  input_type TEXT NOT NULL DEFAULT 'cards' CHECK (input_type IN ('cards', 'multi_chips', 'budget_timeline', 'file_upload', 'contact_group', 'text', 'textarea', 'select')),
+  input_type TEXT NOT NULL DEFAULT 'cards' CHECK (input_type IN (
+    'cards', 'multi_chips', 'radio', 'select',
+    'budget_timeline', 'file_upload', 'contact_group',
+    'text', 'textarea', 'email', 'phone', 'number', 'url', 'date', 'checkbox'
+  )),
   options JSONB NOT NULL DEFAULT '[]'::jsonb,
   depends_on_key TEXT DEFAULT '',
   depends_on_value TEXT DEFAULT '',
@@ -155,6 +159,14 @@ CREATE TABLE IF NOT EXISTS public.form_steps (
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Safe migration for existing databases: allow all 15 Form Builder input types
+ALTER TABLE public.form_steps DROP CONSTRAINT IF EXISTS form_steps_input_type_check;
+ALTER TABLE public.form_steps ADD CONSTRAINT form_steps_input_type_check CHECK (input_type IN (
+  'cards', 'multi_chips', 'radio', 'select',
+  'budget_timeline', 'file_upload', 'contact_group',
+  'text', 'textarea', 'email', 'phone', 'number', 'url', 'date', 'checkbox'
+));
 
 -- 1.6 Orders
 CREATE TABLE IF NOT EXISTS public.orders (
