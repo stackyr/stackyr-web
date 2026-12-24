@@ -13,6 +13,7 @@ import {
   Trash2,
   Tag,
   ChevronUp,
+  Plus,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -149,6 +150,10 @@ export function OrderStudioPage() {
     const prevStep = visibleSteps[currentIdx - 1];
     const prevVal = answers[prevStep.step_key];
     if (prevStep.step_key === 'project_type' && prevVal) {
+      if (prevVal === '__custom__') {
+        const customLabel = String(answers.project_type_custom || 'Custom Web Project').trim();
+        return `Got it — ${customLabel.slice(0, 32)}!`;
+      }
       const matched = services.find((s) => s.slug === prevVal);
       return `Got it — ${matched?.title || String(prevVal).replace(/-/g, ' ')}!`;
     }
@@ -182,10 +187,18 @@ export function OrderStudioPage() {
       const raw = answers[s.step_key];
       let summary = '';
       if (s.step_key === 'project_type' && raw) {
-        const srv = services.find((sv) => sv.slug === raw);
-        summary = srv?.title || String(raw).replace(/-/g, ' ');
+        if (raw === '__custom__') {
+          summary = String(answers.project_type_custom || 'Custom Web').slice(0, 18);
+        } else {
+          const srv = services.find((sv) => sv.slug === raw);
+          summary = srv?.title || String(raw).replace(/-/g, ' ');
+        }
+      } else if (raw === '__custom__') {
+        summary = String(answers[`${s.step_key}_custom`] || 'Custom').slice(0, 18);
       } else if (Array.isArray(raw)) {
-        summary = raw.length > 0 ? `${raw.length} selected` : 'Skipped';
+        const customTxt = String(answers[`${s.step_key}_custom`] || '').trim();
+        const totalCnt = raw.length + (customTxt ? 1 : 0);
+        summary = totalCnt > 0 ? `${totalCnt} selected` : 'Skipped';
       } else if (s.input_type === 'budget_timeline') {
         const activeBud = currency === 'INR'
           ? (answers.budget_amount_inr || answers.budget_amount)
@@ -212,20 +225,24 @@ export function OrderStudioPage() {
     const projectStep = formSteps.find((s) => s.step_key === 'project_type');
 
     if (projectTypeVal) {
-      const matchedOpt = (Array.isArray(projectStep?.options) ? projectStep.options : []).find(
-        (o) => o.value === projectTypeVal || o.label === projectTypeVal
-      );
-      const matchedSrv = services.find((s) => s.slug === projectTypeVal);
-      if (matchedOpt) {
-        baseUsd += getOptionAmount(matchedOpt, 'USD', rate, 'price');
-        baseInr += getOptionAmount(matchedOpt, 'INR', rate, 'price');
-        serviceTitle = matchedOpt.label || matchedSrv?.title || projectTypeVal;
-      } else if (matchedSrv) {
-        baseUsd += getServiceDisplayPrice(matchedSrv, 'USD', rate);
-        baseInr += getServiceDisplayPrice(matchedSrv, 'INR', rate);
-        serviceTitle = matchedSrv.title;
+      if (projectTypeVal === '__custom__') {
+        serviceTitle = String(answers.project_type_custom || 'Custom Web Project').trim() || 'Custom Web Project';
       } else {
-        serviceTitle = projectTypeVal;
+        const matchedOpt = (Array.isArray(projectStep?.options) ? projectStep.options : []).find(
+          (o) => o.value === projectTypeVal || o.label === projectTypeVal
+        );
+        const matchedSrv = services.find((s) => s.slug === projectTypeVal);
+        if (matchedOpt) {
+          baseUsd += getOptionAmount(matchedOpt, 'USD', rate, 'price');
+          baseInr += getOptionAmount(matchedOpt, 'INR', rate, 'price');
+          serviceTitle = matchedOpt.label || matchedSrv?.title || projectTypeVal;
+        } else if (matchedSrv) {
+          baseUsd += getServiceDisplayPrice(matchedSrv, 'USD', rate);
+          baseInr += getServiceDisplayPrice(matchedSrv, 'INR', rate);
+          serviceTitle = matchedSrv.title;
+        } else {
+          serviceTitle = projectTypeVal;
+        }
       }
     }
 
@@ -468,13 +485,19 @@ export function OrderStudioPage() {
 
     const val = answers[currentStep.step_key];
     const strVal = Array.isArray(val) ? '' : String(val ?? '').trim();
+    const customText = String(answers[`${currentStep.step_key}_custom`] ?? '').trim();
+
+    if (strVal === '__custom__' && !customText) {
+      setErrorMsg('Please describe your custom requirement in the box below.');
+      return false;
+    }
 
     if (currentStep.is_required) {
-      if (Array.isArray(val) && val.length === 0) {
-        setErrorMsg('Please select at least one option to continue.');
+      if (Array.isArray(val) && val.length === 0 && !customText) {
+        setErrorMsg('Please select at least one option or add a custom note to continue.');
         return false;
       }
-      if (!Array.isArray(val) && !strVal) {
+      if (!Array.isArray(val) && !strVal && !customText) {
         setErrorMsg('Please select or enter an answer before continuing.');
         return false;
       }
@@ -527,8 +550,16 @@ export function OrderStudioPage() {
 
       // Always bind order ownership & email strictly to the verified authenticated JWT session
       const verifiedEmail = String(user.email || '').trim().toLowerCase();
+      // Strip temporary UI-only *_custom_open flags before saving
+      const cleanedAnswers = Object.fromEntries(
+        Object.entries(answers).filter(([k, v]) => {
+          if (k.endsWith('_custom_open')) return false;
+          if (k.endsWith('_custom') && !String(v || '').trim()) return false;
+          return true;
+        })
+      );
       const safeAnswers = {
-        ...answers,
+        ...cleanedAnswers,
         preferred_currency: currency,
         exchange_rate: Number(rate) || 85,
         estimated_inr: estimateSummary.finalInr > 0 ? estimateSummary.finalInr : estimateSummary.baseInr || undefined,
@@ -678,7 +709,7 @@ export function OrderStudioPage() {
         </div>
       </header>
 
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-10 pb-40 lg:pb-32">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-9 pb-44 lg:pb-32">
         {configLoading && visibleSteps.length === 0 ? (
           <div className="py-24 flex items-center justify-center gap-3 text-light-on-surface-variant">
             <Loader2 className="w-5 h-5 animate-spin text-orange-500" />
@@ -823,18 +854,22 @@ export function OrderStudioPage() {
                       exit={{ opacity: 0, y: -12, filter: 'blur(10px)' }}
                       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      {currentStep.input_type === 'cards' && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
-                          {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
+                      {currentStep.input_type === 'cards' && (() => {
+                        const customKey = `${currentStep.step_key}_custom`;
+                        const isCustomSelected = answers[currentStep.step_key] === '__custom__';
+                        const cardOpts = Array.isArray(currentStep.options) ? currentStep.options : [];
+                        return (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
+                          {cardOpts.map((opt, idx) => {
                             const selected = answers[currentStep.step_key] === opt.value;
                             return (
                               <motion.div
                                 key={idx}
-                                initial={{ opacity: 0, y: 22, filter: 'blur(14px)', scale: 0.97 }}
+                                initial={{ opacity: 0, y: 18, filter: 'blur(12px)', scale: 0.97 }}
                                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
                                 transition={{
-                                  duration: 0.72,
-                                  delay: 0.58 + idx * 0.22,
+                                  duration: 0.55,
+                                  delay: 0.25 + Math.min(idx * 0.07, 0.49),
                                   ease: [0.22, 1, 0.36, 1],
                                 }}
                                 className={opt.fullWidth ? 'sm:col-span-2' : ''}
@@ -843,29 +878,29 @@ export function OrderStudioPage() {
                                   as="button"
                                   type="button"
                                   onClick={() => setAnswer(currentStep.step_key, opt.value)}
-                                  className={`text-left p-4 sm:p-5 w-full h-full cursor-pointer ${
+                                  className={`text-left p-3.5 sm:p-5 w-full h-full cursor-pointer ${
                                     selected
-                                      ? 'ring-2 ring-orange-500/70 border-orange-400/70 bg-orange-500/10 dark:bg-orange-400/15'
+                                      ? 'ring-2 ring-orange-500/75 border-orange-400/70 bg-orange-500/12 dark:bg-orange-400/15'
                                       : ''
                                   }`}
                                 >
-                                  <div className="flex items-start gap-3.5 sm:gap-4">
-                                    <div className="drop-orb w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center text-orange-600 dark:text-orange-300 shrink-0">
-                                      <DynamicIcon name={opt.icon} className="w-5 h-5" />
+                                  <div className="flex items-start gap-3 sm:gap-4">
+                                    <div className="drop-orb w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center text-orange-600 dark:text-orange-300 shrink-0">
+                                      <DynamicIcon name={opt.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <h3 className="font-headline text-title-md text-light-on-surface dark:text-white">
+                                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
+                                        <h3 className="font-headline text-[14.5px] sm:text-title-md leading-snug text-light-on-surface dark:text-white">
                                           {opt.label}
                                         </h3>
                                         {getOptionAmount(opt, currency, rate, 'price') > 0 && (
-                                          <span className="cut-badge px-2.5 py-0.5 bg-orange-500/10 font-mono text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
+                                          <span className="cut-badge px-2 py-0.5 bg-orange-500/12 font-mono text-[11px] sm:text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
                                             {fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
                                           </span>
                                         )}
                                       </div>
                                       {opt.desc && (
-                                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
+                                        <p className="font-body text-[12.5px] sm:text-body-sm leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
                                           {opt.desc}
                                         </p>
                                       )}
@@ -875,18 +910,72 @@ export function OrderStudioPage() {
                               </motion.div>
                             );
                           })}
-                        </div>
-                      )}
 
-                      {currentStep.input_type === 'multi_chips' && (
+                          {/* Universal "Other / Custom" Card + Inline Input */}
+                          <motion.div
+                            initial={{ opacity: 0, y: 16, filter: 'blur(10px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            transition={{
+                              duration: 0.52,
+                              delay: 0.25 + Math.min(cardOpts.length * 0.07, 0.56),
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            className="sm:col-span-2"
+                          >
+                            <div
+                              className={`rounded-2xl border p-3.5 sm:p-4 transition-colors ${
+                                isCustomSelected
+                                  ? 'ring-2 ring-orange-500/75 border-orange-400/70 bg-orange-500/10'
+                                  : 'border-dashed border-[var(--line-hover)] bg-[var(--card)]/70'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setAnswer(currentStep.step_key, '__custom__')}
+                                className="w-full text-left flex items-center gap-3 cursor-pointer"
+                              >
+                                <span className="w-9 h-9 rounded-full bg-[#ff5a00]/15 border border-[#ff5a00]/30 text-[#ff8a3d] flex items-center justify-center shrink-0">
+                                  <Plus className="w-4 h-4" />
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block font-semibold text-[14px] sm:text-[15px] text-[var(--text)]">
+                                    Other / Custom Option
+                                  </span>
+                                  <span className="block text-[12px] text-[var(--muted)]">
+                                    Need something different? Type your custom requirement here.
+                                  </span>
+                                </span>
+                              </button>
+                              {isCustomSelected && (
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={answers[customKey] || ''}
+                                  onChange={(e) => setAnswer(customKey, e.target.value)}
+                                  placeholder="Describe your custom option..."
+                                  className="glass-input w-full mt-3 px-4 py-2.5 text-[14px]"
+                                />
+                              )}
+                            </div>
+                          </motion.div>
+                        </div>
+                        );
+                      })()}
+
+                      {currentStep.input_type === 'multi_chips' && (() => {
+                        const customKey = `${currentStep.step_key}_custom`;
+                        const customOpenKey = `${currentStep.step_key}_custom_open`;
+                        const showCustom = Boolean(answers[customOpenKey] || String(answers[customKey] || '').trim());
+                        const chipOpts = Array.isArray(currentStep.options) ? currentStep.options : [];
+                        return (
                         <motion.div
-                          initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                          initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                          transition={{ duration: 0.65, delay: 0.52, ease: [0.22, 1, 0.36, 1] }}
+                          transition={{ duration: 0.55, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
                         >
-                          <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6">
-                            <div className="flex flex-wrap gap-2.5 sm:gap-3">
-                              {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
+                          <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-3.5">
+                            <div className="flex flex-wrap gap-2 sm:gap-2.5">
+                              {chipOpts.map((opt, idx) => {
                                 const selectedList = Array.isArray(answers[currentStep.step_key])
                                   ? answers[currentStep.step_key]
                                   : [];
@@ -895,15 +984,15 @@ export function OrderStudioPage() {
                                   <motion.button
                                     key={idx}
                                     type="button"
-                                    initial={{ opacity: 0, y: 14, filter: 'blur(10px)', scale: 0.94 }}
+                                    initial={{ opacity: 0, y: 12, filter: 'blur(8px)', scale: 0.95 }}
                                     animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
                                     transition={{
-                                      duration: 0.62,
-                                      delay: 0.62 + idx * 0.14,
+                                      duration: 0.48,
+                                      delay: 0.28 + Math.min(idx * 0.05, 0.45),
                                       ease: [0.22, 1, 0.36, 1],
                                     }}
                                     onClick={() => toggleChip(currentStep.step_key, opt.value)}
-                                    className={`cut-badge inline-flex items-center gap-2 px-4 py-2.5 font-label text-label-md border cursor-pointer transition-colors ${
+                                    className={`cut-badge inline-flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 py-2 font-label text-[12.5px] sm:text-label-md border cursor-pointer transition-colors ${
                                       isSelected
                                         ? 'btn-liquid'
                                         : 'btn-glass text-zinc-800 dark:text-zinc-100'
@@ -911,21 +1000,46 @@ export function OrderStudioPage() {
                                   >
                                     <DynamicIcon
                                       name={opt.icon}
-                                      className={`w-4 h-4 ${isSelected ? 'text-white dark:text-zinc-950' : 'text-orange-500'}`}
+                                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isSelected ? 'text-[#140800]' : 'text-orange-500'}`}
                                     />
-                                    <span>{opt.label}</span>
+                                    <span className="leading-tight">{opt.label}</span>
                                     {getOptionAmount(opt, currency, rate, 'cost') > 0 && (
-                                      <span className={`font-mono text-label-sm ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                                      <span className={`font-mono text-[11px] sm:text-label-sm shrink-0 ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
                                         +{fmtCurr(getOptionAmount(opt, currency, rate, 'cost'))}
                                       </span>
                                     )}
                                   </motion.button>
                                 );
                               })}
+
+                              <button
+                                type="button"
+                                onClick={() => setAnswer(customOpenKey, !showCustom)}
+                                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-full border border-dashed text-[12.5px] sm:text-label-md font-semibold cursor-pointer transition-colors ${
+                                  showCustom
+                                    ? 'border-[#ff5a00] bg-[#ff5a00]/15 text-[#ff8a3d]'
+                                    : 'border-[var(--line-hover)] bg-[var(--bg-elev)] text-[var(--muted)] hover:text-[var(--text)]'
+                                }`}
+                              >
+                                <Plus className="w-3.5 h-3.5 shrink-0" />
+                                <span>Add Custom Feature</span>
+                              </button>
                             </div>
+
+                            {showCustom && (
+                              <input
+                                type="text"
+                                autoFocus
+                                value={answers[customKey] || ''}
+                                onChange={(e) => setAnswer(customKey, e.target.value)}
+                                placeholder="e.g. Custom ERP sync, referral program, live auction..."
+                                className="glass-input w-full px-4 py-2.5 text-[14px]"
+                              />
+                            )}
                           </WaterCard>
                         </motion.div>
-                      )}
+                        );
+                      })()}
 
                       {currentStep.input_type === 'budget_timeline' && (() => {
                         const cfg = { ...DEFAULT_BUDGET_OPTS, ...(currentStep.options && !Array.isArray(currentStep.options) ? currentStep.options : {}) };
@@ -944,18 +1058,18 @@ export function OrderStudioPage() {
 
                         return (
                           <motion.div
-                            initial={{ opacity: 0, y: 20, filter: 'blur(12px)' }}
+                            initial={{ opacity: 0, y: 18, filter: 'blur(12px)' }}
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            transition={{ duration: 0.68, delay: 0.56, ease: [0.22, 1, 0.36, 1] }}
+                            transition={{ duration: 0.52, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
                           >
-                            <WaterCard variant="lg" interactive={false} className="p-6 gap-6">
+                            <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-5 sm:gap-6">
                               {cfg.show_budget !== false && (
                                 <div className="flex flex-col gap-3">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <label htmlFor="budget-slider" className="font-headline text-title-md">
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <label htmlFor="budget-slider" className="font-headline text-[14.5px] sm:text-title-md text-[var(--text)]">
                                       {cfg.budget_label || 'Target Budget Range'} ({currency})
                                     </label>
-                                    <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
+                                    <span className="font-mono text-[22px] sm:text-headline-sm font-bold text-[#ff8a3d] tabular-nums">
                                       {fmtCurr(currentBudget)}
                                     </span>
                                   </div>
@@ -967,9 +1081,9 @@ export function OrderStudioPage() {
                                     step={stepB}
                                     value={Math.min(maxB, Math.max(minB, currentBudget))}
                                     onChange={(e) => setAnswer(answerKey, Number(e.target.value))}
-                                    className="w-full accent-orange-500 cursor-pointer h-2"
+                                    className="w-full accent-orange-500 cursor-pointer h-2.5 touch-pan-x"
                                   />
-                                  <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
+                                  <div className="flex justify-between font-mono text-[11.5px] sm:text-body-sm text-light-on-surface-variant tabular-nums">
                                     <span>{fmtCompactCurr(minB)}</span>
                                     <span>{fmtCompactCurr(Math.round((minB + maxB) / 2))}</span>
                                     <span>{fmtCompactCurr(maxB)}+</span>
@@ -1169,9 +1283,13 @@ export function OrderStudioPage() {
                         );
                       })()}
 
-                      {currentStep.input_type === 'radio' && (
-                        <div className="flex flex-col gap-3">
-                          {(Array.isArray(currentStep.options) ? currentStep.options : []).map((opt, idx) => {
+                      {currentStep.input_type === 'radio' && (() => {
+                        const customKey = `${currentStep.step_key}_custom`;
+                        const isCustomSelected = answers[currentStep.step_key] === '__custom__';
+                        const radioOpts = Array.isArray(currentStep.options) ? currentStep.options : [];
+                        return (
+                        <div className="flex flex-col gap-2.5 sm:gap-3">
+                          {radioOpts.map((opt, idx) => {
                             const selected = answers[currentStep.step_key] === opt.value;
                             return (
                               <motion.button
@@ -1179,9 +1297,9 @@ export function OrderStudioPage() {
                                 type="button"
                                 initial={{ opacity: 0, y: 14, filter: 'blur(10px)' }}
                                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                                transition={{ duration: 0.6, delay: 0.56 + idx * 0.16, ease: [0.22, 1, 0.36, 1] }}
+                                transition={{ duration: 0.48, delay: 0.25 + Math.min(idx * 0.08, 0.4), ease: [0.22, 1, 0.36, 1] }}
                                 onClick={() => setAnswer(currentStep.step_key, opt.value)}
-                                className={`text-left rounded-2xl border p-4 flex items-start gap-3 cursor-pointer transition-colors ${
+                                className={`text-left rounded-2xl border p-3.5 sm:p-4 flex items-start gap-3 cursor-pointer transition-colors ${
                                   selected
                                     ? 'bg-[#ff5a00]/12 border-[#ff5a00] text-[var(--text)]'
                                     : 'bg-[var(--card)] border-[var(--line)] hover:border-[var(--line-hover)]'
@@ -1193,21 +1311,56 @@ export function OrderStudioPage() {
                                   {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a00]" />}
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                  <span className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-[14.5px] text-[var(--text)]">{opt.label}</span>
+                                  <span className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span className="font-semibold text-[14px] sm:text-[14.5px] leading-snug text-[var(--text)]">{opt.label}</span>
                                     {getOptionAmount(opt, currency, rate, 'price') > 0 && (
-                                      <span className="font-mono text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00]/12 text-[#ff8a3d] shrink-0">
+                                      <span className="font-mono text-[11px] sm:text-[11.5px] px-2 py-0.5 rounded-full bg-[#ff5a00]/12 text-[#ff8a3d] shrink-0">
                                         +{fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
                                       </span>
                                     )}
                                   </span>
-                                  {opt.desc && <span className="block text-[12.5px] text-[var(--muted)] mt-0.5">{opt.desc}</span>}
+                                  {opt.desc && <span className="block text-[12px] sm:text-[12.5px] leading-snug text-[var(--muted)] mt-0.5">{opt.desc}</span>}
                                 </span>
                               </motion.button>
                             );
                           })}
+
+                          {/* Universal "Other / Custom" Radio Option */}
+                          <div
+                            className={`rounded-2xl border p-3.5 sm:p-4 transition-colors ${
+                              isCustomSelected
+                                ? 'bg-[#ff5a00]/12 border-[#ff5a00]'
+                                : 'border-dashed border-[var(--line-hover)] bg-[var(--card)]/70'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setAnswer(currentStep.step_key, '__custom__')}
+                              className="w-full text-left flex items-center gap-3 cursor-pointer"
+                            >
+                              <span className={`w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                                isCustomSelected ? 'border-[#ff5a00]' : 'border-[var(--muted)]'
+                              }`}>
+                                {isCustomSelected && <span className="w-2.5 h-2.5 rounded-full bg-[#ff5a00]" />}
+                              </span>
+                              <span className="font-semibold text-[14px] text-[var(--text)]">
+                                Other / Custom (Write your own)
+                              </span>
+                            </button>
+                            {isCustomSelected && (
+                              <input
+                                type="text"
+                                autoFocus
+                                value={answers[customKey] || ''}
+                                onChange={(e) => setAnswer(customKey, e.target.value)}
+                                placeholder="Describe your custom choice..."
+                                className="glass-input w-full mt-3 px-4 py-2.5 text-[14px]"
+                              />
+                            )}
+                          </div>
                         </div>
-                      )}
+                        );
+                      })()}
 
                       {['text', 'email', 'phone', 'url', 'number', 'date'].includes(currentStep.input_type) && (
                         <motion.div

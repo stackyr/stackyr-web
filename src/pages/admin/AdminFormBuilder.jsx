@@ -15,7 +15,6 @@ import {
   UserCheck,
   Lock,
   Wand2,
-  Info,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
@@ -487,15 +486,6 @@ export function AdminFormBuilder() {
           )}
           </div>
         </div>
-      </div>
-
-      {/* Why INR & USD are priced separately (PPP Guide) */}
-      <div className="rounded-2xl border border-[#ff5a00]/25 bg-[#ff5a00]/[0.06] px-4 py-3 flex items-start gap-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
-        <Info className="w-4 h-4 text-[#ff8a3d] shrink-0 mt-0.5" />
-        <p>
-          <strong className="text-[var(--text)]">Why separate INR (₹) &amp; USD ($) pricing?</strong>{' '}
-          India domestic budgets follow local Purchasing Power Parity (e.g. Business Site ₹29,999), while international clients benchmark against higher Western agency rates and include FX/gateway fees &amp; cross-timezone support (e.g. $699 — moderately higher, never overpriced). Set both fields independently on every option!
-        </p>
       </div>
 
       {errorMsg && (

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, ArrowUp, ArrowDown, Edit3, Trash2, Save, X, CheckCircle2, Loader2, Star, Wand2, Info } from 'lucide-react';
+import { Plus, ArrowUp, ArrowDown, Edit3, Trash2, Save, X, CheckCircle2, Loader2, Star, Wand2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { useToast } from '../../context/ToastContext';
@@ -276,15 +276,6 @@ export function AdminServices() {
             <span>Add Service</span>
           </button>
         </div>
-      </div>
-
-      {/* Dual Pricing PPP Info Banner */}
-      <div className="rounded-2xl border border-[#ff5a00]/25 bg-[#ff5a00]/[0.06] px-4 py-3 flex items-start gap-3 text-[12.5px] leading-relaxed text-[var(--muted)]">
-        <Info className="w-4 h-4 text-[#ff8a3d] shrink-0 mt-0.5" />
-        <p>
-          <strong className="text-[var(--text)]">Separate India (INR ₹) &amp; Global (USD $) Package Pricing:</strong>{' '}
-          Set realistic domestic INR rates for Indian clients and moderately higher USD rates for international builds (covering FX fees &amp; global market value). Both prices stay in sync on Home, Services &amp; Order Studio.
-        </p>
       </div>
 
       {toast && (
