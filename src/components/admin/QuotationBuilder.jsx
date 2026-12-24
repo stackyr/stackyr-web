@@ -137,16 +137,32 @@ export function QuotationBuilder({
     }
   };
 
+  const sanitizeDecimal = (raw) => {
+    const cleaned = String(raw ?? '').replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+  };
+
+  const sanitizeInt = (raw) => String(raw ?? '').replace(/[^\d]/g, '');
+
   const handleSave = () => {
     const cleaned = {
       ...draft,
-      items: draft.items.filter((i) => i.description.trim() !== ''),
+      discount_value: Number(draft.discount_value) || 0,
+      tax_rate: Number(draft.tax_rate) || 0,
+      items: draft.items
+        .filter((i) => i.description.trim() !== '')
+        .map((i) => ({
+          ...i,
+          qty: Math.max(1, Number(i.qty) || 1),
+          rate: Number(i.rate) || 0,
+        })),
     };
     if (!cleaned.items.length) {
       notify.error('Please add at least one deliverable line item.');
       return;
     }
-    onSaveQuotation(cleaned, totals);
+    onSaveQuotation(cleaned, computeQuotationTotals(cleaned));
   };
 
   return (
@@ -294,11 +310,14 @@ export function QuotationBuilder({
                   <div className="col-span-4 sm:col-span-2 flex flex-col gap-1">
                     <span className="text-[11px] text-[var(--dim)]">Qty</span>
                     <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={item.qty}
-                      onChange={(e) => updateItem(idx, 'qty', Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      value={item.qty ?? ''}
+                      onChange={(e) => updateItem(idx, 'qty', sanitizeInt(e.target.value))}
+                      onBlur={() => {
+                        if (!item.qty || Number(item.qty) < 1) updateItem(idx, 'qty', 1);
+                      }}
+                      placeholder="1"
                       className="glass-input px-2.5 py-2 font-mono text-[13px] text-center"
                     />
                   </div>
@@ -306,12 +325,15 @@ export function QuotationBuilder({
                   <div className="col-span-6 sm:col-span-3 flex flex-col gap-1">
                     <span className="text-[11px] text-[var(--dim)]">Rate ({draft.currency})</span>
                     <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={item.rate}
-                      onChange={(e) => updateItem(idx, 'rate', Number(e.target.value))}
-                      className="glass-input px-2.5 py-2 font-mono text-[13px] text-right"
+                      type="text"
+                      inputMode="decimal"
+                      value={item.rate ?? ''}
+                      onFocus={(e) => {
+                        if (String(item.rate) === '0') e.target.select();
+                      }}
+                      onChange={(e) => updateItem(idx, 'rate', sanitizeDecimal(e.target.value))}
+                      placeholder="0"
+                      className="glass-input px-3 py-2 font-mono text-[13px] text-right tabular-nums"
                     />
                     <span className="font-mono text-[11px] text-[#ff8a3d] text-right">
                       = {formatDisplayMoney((Number(item.qty) || 0) * (Number(item.rate) || 0), draft.currency)}
@@ -351,24 +373,32 @@ export function QuotationBuilder({
               <label className="flex flex-col gap-1">
                 <span className="text-[12px] font-medium text-[var(--muted)]">Discount Value</span>
                 <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={draft.discount_value}
-                  onChange={(e) => setDraft({ ...draft, discount_value: Number(e.target.value) })}
-                  className="glass-input px-3.5 py-2 font-mono text-[13.5px]"
+                  type="text"
+                  inputMode="decimal"
+                  value={draft.discount_value ?? ''}
+                  onFocus={(e) => {
+                    if (String(draft.discount_value) === '0') e.target.select();
+                  }}
+                  onChange={(e) => setDraft({ ...draft, discount_value: sanitizeDecimal(e.target.value) })}
+                  placeholder="0"
+                  className="glass-input px-3.5 py-2 font-mono text-[13.5px] tabular-nums"
                 />
               </label>
               <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="text-[12px] font-medium text-[var(--muted)]">Tax / GST (%)</span>
                 <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={draft.tax_rate}
-                  onChange={(e) => setDraft({ ...draft, tax_rate: Number(e.target.value) })}
-                  className="glass-input px-3.5 py-2 font-mono text-[13.5px]"
+                  type="text"
+                  inputMode="decimal"
+                  value={draft.tax_rate ?? ''}
+                  onFocus={(e) => {
+                    if (String(draft.tax_rate) === '0') e.target.select();
+                  }}
+                  onChange={(e) => {
+                    const val = sanitizeDecimal(e.target.value);
+                    setDraft({ ...draft, tax_rate: Number(val) > 100 ? '100' : val });
+                  }}
+                  placeholder="e.g. 18"
+                  className="glass-input px-3.5 py-2 font-mono text-[13.5px] tabular-nums"
                 />
               </label>
             </div>

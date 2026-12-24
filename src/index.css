@@ -314,6 +314,15 @@ body {
     border-color: var(--orange);
     box-shadow: 0 0 0 3px rgba(255, 90, 0, 0.16);
   }
+  .glass-input[type="number"]::-webkit-outer-spin-button,
+  .glass-input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .glass-input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 
   /* ---------- Top Navbar Fade ---------- */
   .peelo-nav {
