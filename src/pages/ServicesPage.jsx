@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
 
@@ -16,6 +17,7 @@ const CATEGORY_LABELS = {
 
 export function ServicesPage() {
   const { services, loading } = useSiteConfig();
+  const { formatPrice } = useCurrency();
   const [category, setCategory] = useState('all');
 
   const activeServices = useMemo(
@@ -121,7 +123,7 @@ export function ServicesPage() {
                       {srv.title}
                     </h2>
                     <p className="font-mono text-headline-md font-semibold text-liquid-gradient tabular-nums mb-3">
-                      ${Number(srv.base_price).toLocaleString()}
+                      {formatPrice(srv.base_price)}
                     </p>
                     <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-4 leading-relaxed">
                       {srv.short_desc}

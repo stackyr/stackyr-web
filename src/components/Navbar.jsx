@@ -18,11 +18,13 @@ import {
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useTheme } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { sanitizeSafeUrl } from '../lib/validation';
 import { getBannerTheme, getCouponBarTheme, extractCouponFromText } from '../lib/bannerThemes';
 import { BrandMark } from './BrandMark';
+import { CurrencySwitcher } from './CurrencySwitcher';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', end: true },
@@ -50,6 +52,7 @@ export function SlidingArrow() {
 export function Navbar() {
   const { settings, bannerCoupon } = useSiteConfig();
   const { theme, toggleTheme } = useTheme();
+  const { formatPrice } = useCurrency();
   const { user, profile, isAdmin, signOut } = useAuth();
   const notify = useToast();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -232,7 +235,7 @@ export function Navbar() {
                       <strong className="font-bold">
                         {bannerCoupon.discount_type === 'percent'
                           ? `${Number(bannerCoupon.discount_value)}% OFF`
-                          : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                          : `${formatPrice(bannerCoupon.discount_value)} OFF`}
                       </strong>
                       {' — use code'}
                     </span>
@@ -241,7 +244,7 @@ export function Navbar() {
                       <strong className="font-bold">
                         {bannerCoupon.discount_type === 'percent'
                           ? `${Number(bannerCoupon.discount_value)}% OFF`
-                          : `$${Number(bannerCoupon.discount_value).toLocaleString()} OFF`}
+                          : `${formatPrice(bannerCoupon.discount_value)} OFF`}
                       </strong>
                       {' — use code'}
                     </span>
@@ -314,8 +317,13 @@ export function Navbar() {
             })}
           </div>
 
-          {/* RIGHT: Clean Compact Controls + Peelo Sliding-Arrow CTA */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* RIGHT: Clean Compact Controls + Currency + Peelo Sliding-Arrow CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Currency Switcher (Desktop) */}
+            <div className="hidden lg:flex items-center">
+              <CurrencySwitcher compact />
+            </div>
+
             {/* Mobile Theme Toggle */}
             <button
               type="button"
@@ -497,7 +505,12 @@ export function Navbar() {
                 ))}
               </div>
 
-              <div className="pt-6 flex flex-wrap gap-3">
+              <div className="pt-4 pb-2 flex items-center justify-between border-b border-[var(--line)]">
+                <span className="text-[13px] font-medium text-[var(--muted)]">Currency</span>
+                <CurrencySwitcher />
+              </div>
+
+              <div className="pt-5 flex flex-wrap gap-3">
                 <Link
                   to="/order"
                   onClick={() => setMobileOpen(false)}

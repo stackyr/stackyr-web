@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Package, ArrowRight, Plus, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { WaterCard } from '../components/WaterCard';
 import { ClientQuotationSign } from '../components/ClientQuotationSign';
 
@@ -18,6 +19,7 @@ const STATUS_STYLE = {
 
 export function MyOrdersPage() {
   const { user, profile } = useAuth();
+  const { formatPrice } = useCurrency();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -136,7 +138,7 @@ export function MyOrdersPage() {
                     </span>
                     <p className="font-mono text-title-lg font-semibold text-liquid-gradient tabular-nums">
                       {order.quote_amount !== null && order.quote_amount !== undefined
-                        ? `$${Number(order.quote_amount).toLocaleString()}`
+                        ? formatPrice(order.quote_amount)
                         : order.budget || 'Pending'}
                     </p>
                   </div>

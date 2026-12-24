@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CheckCircle2, Loader2, Send, MessageCircle, X, ExternalLink, Mail, Phone } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
 import { isValidEmail, isValidName, isValidPhone, sanitizeSafeUrl, sanitizeText } from '../lib/validation';
@@ -279,6 +280,7 @@ function WordBlur({ text, startDelay = 0.95 }) {
 
 export function HomePage() {
   const { settings, services, getPage, loading, error, refreshConfig } = useSiteConfig();
+  const { formatPrice } = useCurrency();
   const notify = useToast();
   const page = getPage('home');
   const content = page?.content_json || {};
@@ -1107,7 +1109,7 @@ export function HomePage() {
                       {srv.title}
                     </h3>
                     <div className="peelo-plan-price">
-                      ${Number(srv.base_price).toLocaleString()}
+                      {formatPrice(srv.base_price)}
                       <small className={`block text-[14px] font-sans mt-1.5 ${isHot ? 'text-[#3a1500]' : 'text-[var(--muted)]'}`}>
                         starting · {srv.timeline}
                       </small>

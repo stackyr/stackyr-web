@@ -15,9 +15,11 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
+import { CurrencySwitcher } from '../components/CurrencySwitcher';
 import {
   isValidEmail,
   isValidName,
@@ -46,6 +48,7 @@ function generateOrderCode() {
 
 export function OrderStudioPage() {
   const { settings, services, formSteps, publicCoupons, loading: configLoading } = useSiteConfig();
+  const { formatPrice, formatCompact, currency } = useCurrency();
   const { user, profile } = useAuth();
   const notify = useToast();
   const navigate = useNavigate();
@@ -140,7 +143,7 @@ export function OrderStudioPage() {
         : 'Skipped extras — keeping things lean!';
     }
     if (prevStep.input_type === 'budget_timeline') {
-      const b = answers.budget_amount ? `$${Number(answers.budget_amount).toLocaleString()}` : 'custom budget';
+      const b = answers.budget_amount ? formatPrice(answers.budget_amount) : 'custom budget';
       const t = answers.timeline || 'flexible timeline';
       return `Noted — ${b} · ${t}.`;
     }
@@ -167,7 +170,7 @@ export function OrderStudioPage() {
         summary = raw.length > 0 ? `${raw.length} selected` : 'Skipped';
       } else if (s.input_type === 'budget_timeline') {
         summary = answers.budget_amount
-          ? `$${Number(answers.budget_amount).toLocaleString()}`
+          ? formatPrice(answers.budget_amount)
           : answers.timeline || 'Budget set';
       } else if (s.input_type === 'file_upload') {
         summary = attachments.length > 0 ? `${attachments.length} file(s)` : 'No files';
@@ -234,7 +237,7 @@ export function OrderStudioPage() {
     const finalTotal = Math.max(0, numericBase - discountAmount);
 
     const targetBudget =
-      numericBase > 0 ? `$${numericBase.toLocaleString()}` : 'Calibrating...';
+      numericBase > 0 ? formatPrice(numericBase) : 'Calibrating...';
 
     return {
       serviceTitle: serviceTitle || 'Not selected yet',
@@ -243,12 +246,12 @@ export function OrderStudioPage() {
       discountAmount,
       finalTotal,
       displayBudget: targetBudget,
-      displayFinal: numericBase > 0 ? `$${finalTotal.toLocaleString()}` : 'Calibrating...',
+      displayFinal: numericBase > 0 ? formatPrice(finalTotal) : 'Calibrating...',
       features: Array.isArray(answers.core_features) ? answers.core_features : [],
       designVibe: answers.design_vibe || '—',
       timeline: answers.timeline || '2–4 Weeks',
     };
-  }, [answers, formSteps, services, appliedCoupon]);
+  }, [answers, formSteps, services, appliedCoupon, formatPrice]);
 
   const applyCoupon = async (overrideCode) => {
     const code = String(overrideCode !== undefined ? overrideCode : couponInput)
@@ -467,9 +470,9 @@ export function OrderStudioPage() {
     try {
       const orderCode = generateOrderCode();
       const budgetStr = answers.budget_amount
-        ? `$${Number(answers.budget_amount).toLocaleString()}`
+        ? formatPrice(answers.budget_amount)
         : estimateSummary.estimatedBase > 0
-        ? `$${estimateSummary.estimatedBase.toLocaleString()}`
+        ? formatPrice(estimateSummary.estimatedBase)
         : '';
       const timelineStr = answers.timeline || '2–4 Weeks';
 
@@ -503,7 +506,7 @@ export function OrderStudioPage() {
         attachments,
         budget:
           appliedCoupon && estimateSummary.numericBase > 0
-            ? `$${estimateSummary.finalTotal.toLocaleString()} (${appliedCoupon.code} applied)`
+            ? `${formatPrice(estimateSummary.finalTotal)} (${appliedCoupon.code} applied)`
             : budgetStr,
         timeline: timelineStr,
         coupon_code: appliedCoupon?.code || '',
@@ -513,8 +516,8 @@ export function OrderStudioPage() {
           {
             status: 'Received',
             note: appliedCoupon
-              ? `Project brief logged via AI Order Studio (Coupon ${appliedCoupon.code}: -$${estimateSummary.discountAmount.toLocaleString()})`
-              : 'Project brief logged via AI Order Studio',
+              ? `Project brief logged via AI Order Studio (${currency}, Coupon ${appliedCoupon.code}: -${formatPrice(estimateSummary.discountAmount)})`
+              : `Project brief logged via AI Order Studio (${currency})`,
             timestamp: new Date().toISOString(),
           },
         ],
@@ -600,9 +603,12 @@ export function OrderStudioPage() {
               <BrandMark />
             </Link>
 
-            <span className="cut-badge px-2.5 sm:px-3.5 py-1 bg-orange-500/10 dark:bg-orange-400/15 border border-orange-500/25 font-mono text-[11px] sm:text-label-md text-orange-600 dark:text-orange-300 tabular-nums whitespace-nowrap shrink-0">
-              {submittedOrder ? 'Done' : `Step ${currentIdx + 1}/${totalSteps}`}
-            </span>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <CurrencySwitcher compact />
+              <span className="cut-badge px-2.5 sm:px-3.5 py-1 bg-orange-500/10 dark:bg-orange-400/15 border border-orange-500/25 font-mono text-[11px] sm:text-label-md text-orange-600 dark:text-orange-300 tabular-nums whitespace-nowrap shrink-0">
+                {submittedOrder ? 'Done' : `${currentIdx + 1}/${totalSteps}`}
+              </span>
+            </div>
 
             <Link
               to="/"
@@ -798,7 +804,7 @@ export function OrderStudioPage() {
                                         </h3>
                                         {opt.price > 0 && (
                                           <span className="cut-badge px-2.5 py-0.5 bg-orange-500/10 font-mono text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
-                                            ${Number(opt.price).toLocaleString()}
+                                            {formatPrice(opt.price)}
                                           </span>
                                         )}
                                       </div>
@@ -854,7 +860,7 @@ export function OrderStudioPage() {
                                     <span>{opt.label}</span>
                                     {opt.cost > 0 && (
                                       <span className={`font-mono text-label-sm ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
-                                        +${opt.cost}
+                                        +{formatPrice(opt.cost)}
                                       </span>
                                     )}
                                   </motion.button>
@@ -891,7 +897,7 @@ export function OrderStudioPage() {
                                       {cfg.budget_label || 'Target Budget Range'}
                                     </label>
                                     <span className="font-mono text-headline-sm font-semibold text-liquid-gradient tabular-nums">
-                                      ${currentBudget.toLocaleString()}
+                                      {formatPrice(currentBudget)}
                                     </span>
                                   </div>
                                   <input
@@ -905,9 +911,9 @@ export function OrderStudioPage() {
                                     className="w-full accent-orange-500 cursor-pointer h-2"
                                   />
                                   <div className="flex justify-between font-mono text-body-sm text-light-on-surface-variant tabular-nums">
-                                    <span>${(minB / 1000).toFixed(1)}k</span>
-                                    <span>${Math.round((minB + maxB) / 2000)}k</span>
-                                    <span>${(maxB / 1000).toFixed(0)}k+</span>
+                                    <span>{formatCompact(minB)}</span>
+                                    <span>{formatCompact(Math.round((minB + maxB) / 2))}</span>
+                                    <span>{formatCompact(maxB)}+</span>
                                   </div>
                                 </div>
                               )}
@@ -1284,10 +1290,10 @@ export function OrderStudioPage() {
                                 <strong>{appliedCoupon.code}</strong> applied —{' '}
                                 {appliedCoupon.discount_type === 'percent'
                                   ? `${Number(appliedCoupon.discount_value)}% off`
-                                  : `$${Number(appliedCoupon.discount_value).toLocaleString()} off`}
+                                  : `${formatPrice(appliedCoupon.discount_value)} off`}
                               </span>
                               <span className="font-mono font-bold">
-                                -${estimateSummary.discountAmount.toLocaleString()}
+                                -{formatPrice(estimateSummary.discountAmount)}
                               </span>
                             </div>
                           )}
@@ -1310,7 +1316,7 @@ export function OrderStudioPage() {
                                     <span className="text-[var(--muted)]">
                                       {c.discount_type === 'percent'
                                         ? `${Number(c.discount_value)}% off`
-                                        : `$${Number(c.discount_value).toLocaleString()} off`}
+                                        : `${formatPrice(c.discount_value)} off`}
                                     </span>
                                   </button>
                                 ))}
@@ -1394,7 +1400,7 @@ export function OrderStudioPage() {
                           <span className="line-through text-[var(--dim)] mr-1.5">
                             {estimateSummary.displayBudget}
                           </span>
-                          -{`$${estimateSummary.discountAmount.toLocaleString()}`} ({appliedCoupon.code})
+                          -{formatPrice(estimateSummary.discountAmount)} ({appliedCoupon.code})
                         </p>
                       )}
                     </div>
@@ -1478,7 +1484,7 @@ export function OrderStudioPage() {
                 </div>
                 {appliedCoupon && estimateSummary.discountAmount > 0 && (
                   <p className="text-right font-mono text-[12px] text-emerald-400">
-                    Saved ${estimateSummary.discountAmount.toLocaleString()} with {appliedCoupon.code}
+                    Saved {formatPrice(estimateSummary.discountAmount)} with {appliedCoupon.code}
                   </p>
                 )}
               </div>

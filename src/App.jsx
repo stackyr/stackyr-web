@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 import { SiteConfigProvider } from './context/SiteConfigContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -35,6 +36,7 @@ import { AdminMessages } from './pages/admin/AdminMessages';
 export function App() {
   return (
     <ThemeProvider>
+      <CurrencyProvider>
       <ToastProvider>
       <SiteConfigProvider>
         <AuthProvider>
@@ -198,6 +200,7 @@ export function App() {
         </AuthProvider>
       </SiteConfigProvider>
       </ToastProvider>
+      </CurrencyProvider>
     </ThemeProvider>
   );
 }

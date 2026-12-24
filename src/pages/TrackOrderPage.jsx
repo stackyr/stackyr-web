@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Circle, RefreshCw, Loader2, Search, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useCurrency } from '../context/CurrencyContext';
 import { isValidEmail, isValidOrderCode } from '../lib/validation';
 import { WaterCard } from '../components/WaterCard';
 import { ClientQuotationSign } from '../components/ClientQuotationSign';
@@ -17,6 +18,7 @@ const STEPS = [
 ];
 
 export function TrackOrderPage() {
+  const { formatPrice } = useCurrency();
   const [searchParams] = useSearchParams();
   const [orderCode, setOrderCode] = useState(searchParams.get('code') || '');
   const [email, setEmail] = useState(searchParams.get('email') || '');
@@ -244,7 +246,7 @@ export function TrackOrderPage() {
                   </span>
                   <p className="font-mono text-title-md font-semibold text-liquid-gradient tabular-nums">
                     {order.quote_amount !== null && order.quote_amount !== undefined
-                      ? `$${Number(order.quote_amount).toLocaleString()}`
+                      ? formatPrice(order.quote_amount)
                       : order.budget || 'Pending review'}
                   </p>
                 </div>

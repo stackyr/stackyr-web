@@ -3,10 +3,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Copy, Check, Sparkles, ArrowRight, Tag } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useToast } from '../context/ToastContext';
 
 export function WelcomeCouponPopup() {
   const { popupCoupon, settings } = useSiteConfig();
+  const { formatPrice } = useCurrency();
   const notify = useToast();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -62,7 +64,7 @@ export function WelcomeCouponPopup() {
   const badgeText =
     popupCoupon.discount_type === 'percent'
       ? `${Number(popupCoupon.discount_value)}% OFF`
-      : `$${Number(popupCoupon.discount_value).toLocaleString()} OFF`;
+      : `${formatPrice(popupCoupon.discount_value)} OFF`;
 
   return (
     <AnimatePresence>
@@ -140,7 +142,7 @@ export function WelcomeCouponPopup() {
 
               {popupCoupon.min_order_amount > 0 && (
                 <p className="text-[12px] text-[var(--dim)]">
-                  Valid on orders of ${Number(popupCoupon.min_order_amount).toLocaleString()} or more
+                  Valid on orders of {formatPrice(popupCoupon.min_order_amount)} or more
                   {popupCoupon.expires_at ? ` · Ends ${new Date(popupCoupon.expires_at).toLocaleDateString()}` : ''}.
                 </p>
               )}
