@@ -185,6 +185,9 @@ body {
 
   .p-btn-primary,
   .btn-liquid {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
     border-color: rgba(255, 255, 255, 0.22);
     background: linear-gradient(180deg, var(--orange-2), var(--orange));
     color: #140800 !important;
@@ -199,7 +202,8 @@ body {
     background: linear-gradient(180deg, #ff7a24, var(--ember));
     opacity: 0;
     transition: opacity 0.25s ease;
-    z-index: 0;
+    pointer-events: none;
+    z-index: -1;
   }
   .p-btn-primary:hover:not(:disabled)::before,
   .btn-liquid:hover:not(:disabled)::before {

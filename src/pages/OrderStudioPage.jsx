@@ -1007,7 +1007,7 @@ export function OrderStudioPage() {
                                             selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
                                           }`}
                                         >
-                                          {tl}
+                                          <span>{tl}</span>
                                         </motion.button>
                                       );
                                     })}

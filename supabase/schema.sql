@@ -80,6 +80,9 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS notify_enabled BOOLEAN
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS banner_style TEXT DEFAULT 'info';
 ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS banner_link TEXT DEFAULT '';
 
+-- Safe migration for dual INR/USD pricing on services
+ALTER TABLE public.services ADD COLUMN IF NOT EXISTS base_price_inr NUMERIC DEFAULT 0;
+
 -- Safe migration for Coupon tracking on orders
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS coupon_code TEXT DEFAULT '';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS discount_amount NUMERIC DEFAULT 0;
@@ -115,6 +118,7 @@ CREATE TABLE IF NOT EXISTS public.services (
   full_desc TEXT NOT NULL DEFAULT '',
   icon TEXT NOT NULL DEFAULT 'Globe',
   base_price NUMERIC NOT NULL DEFAULT 0,
+  base_price_inr NUMERIC DEFAULT 0,
   timeline TEXT NOT NULL DEFAULT '2–4 Weeks',
   features JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_featured BOOLEAN NOT NULL DEFAULT TRUE,
@@ -1033,8 +1037,8 @@ INSERT INTO public.site_settings (
   '© 2026 STACKYR Web. All rights reserved.'
 ) ON CONFLICT (id) DO NOTHING;
 
--- 6.2 Starter Services (4 core web-only services — zero native mobile apps)
-INSERT INTO public.services (slug, title, category, short_desc, full_desc, icon, base_price, timeline, features, is_featured, is_active, sort_order)
+-- 6.2 Starter Services (8 web-only packages — dual INR & USD pricing, zero native mobile apps)
+INSERT INTO public.services (slug, title, category, short_desc, full_desc, icon, base_price, base_price_inr, timeline, features, is_featured, is_active, sort_order)
 VALUES
 (
   'business-website',
@@ -1044,39 +1048,12 @@ VALUES
   'A custom-engineered, high-converting brand and marketing website built with modern frontend architecture, technical SEO, headless CMS editing, and smooth animations.',
   'Globe',
   699,
+  29999,
   '2–3 Weeks',
   '["Up to 6 custom pages", "Responsive UI & CMS", "Technical SEO & analytics", "30-day launch support"]'::jsonb,
   TRUE,
   TRUE,
   1
-),
-(
-  'e-commerce-store',
-  'E-Commerce Web Store',
-  'ecommerce',
-  'Bespoke online storefront engineered for higher conversion and smooth checkout.',
-  'Custom online web store with fast product discovery, frictionless checkout, Razorpay/Stripe integration, inventory sync, and automated order notifications.',
-  'ShoppingBag',
-  1199,
-  '3–4 Weeks',
-  '["Custom product & cart UI", "Razorpay / Stripe checkout", "Inventory & invoice automation", "Order email & WhatsApp alerts"]'::jsonb,
-  TRUE,
-  TRUE,
-  2
-),
-(
-  'web-app-saas',
-  'Web App / SaaS',
-  'webapps',
-  'Full-stack SaaS MVP, client portal, or internal operations web platform.',
-  'Production-ready web application or multi-tenant SaaS platform complete with authentication, role-based access control, subscription billing, interactive dashboards, and REST/GraphQL APIs.',
-  'Boxes',
-  2299,
-  '4–6 Weeks',
-  '["Auth, RBAC & workspaces", "Subscription billing engine", "Admin dashboard & APIs", "CI/CD & cloud deployment"]'::jsonb,
-  TRUE,
-  TRUE,
-  3
 ),
 (
   'landing-page',
@@ -1086,11 +1063,102 @@ VALUES
   'Conversion-engineered landing page designed for fast mobile loads, sharp copy hierarchy, lead capture forms, WhatsApp integration, and pixel/GA4 tracking.',
   'Zap',
   349,
+  14999,
   '7–10 Days',
-  '["Conversion-focused UI", "Lead & WhatsApp capture", "GA4 & Meta Pixel setup", "Fast mobile performance"]'::jsonb,
+  '["Conversion-focused single page", "Lead & WhatsApp capture", "GA4 & Meta Pixel setup", "Fast mobile performance"]'::jsonb,
+  TRUE,
+  TRUE,
+  2
+),
+(
+  'e-commerce-store',
+  'E-Commerce Web Store',
+  'ecommerce',
+  'Bespoke online storefront engineered for higher conversion and smooth checkout.',
+  'Custom online web store with fast product discovery, frictionless checkout, Razorpay/Stripe integration, inventory sync, and automated order notifications.',
+  'ShoppingBag',
+  1199,
+  49999,
+  '3–4 Weeks',
+  '["Custom product & cart UI", "Razorpay / Stripe checkout", "Inventory & invoice automation", "Order email & WhatsApp alerts"]'::jsonb,
+  TRUE,
+  TRUE,
+  3
+),
+(
+  'web-app-saas',
+  'Web App / SaaS',
+  'webapps',
+  'Full-stack SaaS MVP, client portal, or internal operations web platform.',
+  'Production-ready web application or multi-tenant SaaS platform complete with authentication, role-based access control, subscription billing, interactive dashboards, and REST/GraphQL APIs.',
+  'Boxes',
+  2299,
+  89999,
+  '4–6 Weeks',
+  '["Auth, RBAC & workspaces", "Subscription billing engine", "Admin dashboard & APIs", "CI/CD & cloud deployment"]'::jsonb,
   TRUE,
   TRUE,
   4
+),
+(
+  'booking-portal',
+  'Booking / Directory Portal',
+  'webapps',
+  'Appointments, listings, availability calendars, and automated confirmations.',
+  'Custom web portal for clinics, salons, tutors, consultants, and service marketplaces with real-time slot management, online deposits, and email/WhatsApp reminders.',
+  'Calendar',
+  1399,
+  59999,
+  '3–5 Weeks',
+  '["Slot & availability calendar", "Online booking & payments", "Admin listing management", "Email & WhatsApp reminders"]'::jsonb,
+  FALSE,
+  TRUE,
+  5
+),
+(
+  'portfolio-website',
+  'Portfolio / Personal Brand',
+  'websites',
+  'Editorial showcase for creators, studios, coaches, and consultants.',
+  'Fast, visually memorable personal brand or studio portfolio website featuring case studies, testimonials, lead capture, and polished micro-interactions.',
+  'Sparkles',
+  449,
+  19999,
+  '1–2 Weeks',
+  '["Custom editorial layout", "Project case study pages", "Contact & booking CTA", "SEO & fast image delivery"]'::jsonb,
+  FALSE,
+  TRUE,
+  6
+),
+(
+  'blog-cms-portal',
+  'Blog / News / CMS Portal',
+  'cms',
+  'Content-first website with fast publishing, search, and technical SEO.',
+  'High-speed editorial blog, magazine, or knowledge portal with easy CMS publishing, categories, author profiles, search, newsletter capture, and schema markup.',
+  'FileText',
+  549,
+  24999,
+  '2–3 Weeks',
+  '["Admin CMS editor", "Categories, tags & search", "Article SEO & schema", "Newsletter integration"]'::jsonb,
+  FALSE,
+  TRUE,
+  7
+),
+(
+  'website-redesign',
+  'Redesign & Speed Upgrade',
+  'redesign',
+  'Modernize an existing website with fresh UI and Core Web Vitals.',
+  'Complete visual overhaul and performance optimization of your existing website—preserving SEO rankings with 301 redirects while boosting mobile speed and conversions.',
+  'Wand2',
+  549,
+  22999,
+  '2–3 Weeks',
+  '["Modern UI/UX refresh", "Core Web Vitals boost", "SEO-safe 301 redirects", "Responsive mobile polish"]'::jsonb,
+  FALSE,
+  TRUE,
+  8
 )
 ON CONFLICT (slug) DO NOTHING;
 
