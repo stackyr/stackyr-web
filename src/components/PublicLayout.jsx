@@ -12,7 +12,7 @@ export function PublicLayout({ children }) {
   const isHome = pathname === '/';
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors duration-200 overflow-x-clip">
+    <div className="relative min-h-screen w-full max-w-[100vw] flex flex-col bg-[var(--bg)] text-[var(--text)] transition-colors duration-200 overflow-x-clip">
       {!isHome && (
         <div
           aria-hidden="true"
@@ -41,7 +41,7 @@ export function PublicLayout({ children }) {
       )}
 
       <main
-        className={`relative z-10 flex-1 ${isHome ? '' : 'pb-0'}`}
+        className={`relative z-10 flex-1 w-full min-w-0 ${isHome ? '' : 'pb-0'}`}
         style={isHome ? undefined : { paddingTop: 'calc(96px + var(--top-banner-h, 0px))' }}
       >
         {children}

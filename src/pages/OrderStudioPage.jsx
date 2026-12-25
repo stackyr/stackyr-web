@@ -613,11 +613,11 @@ export function OrderStudioPage() {
     : Math.round(((currentIdx + 1) / totalSteps) * 100);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip flex flex-col bg-[var(--bg)] text-[var(--text)]">
+    <div className="relative min-h-screen w-full max-w-[100vw] overflow-x-clip flex flex-col bg-[var(--bg)] text-[var(--text)]">
       <div className="peelo-hero-glow" aria-hidden="true" />
 
       {/* Top Waterdrop Progress Header */}
-      <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3">
+      <header className="sticky top-0 z-40 px-2.5 sm:px-6 pt-2.5 sm:pt-3">
         <div className="max-w-6xl mx-auto glass-panel overflow-hidden">
           <div className="w-full h-1.5 bg-orange-500/10 dark:bg-white/10">
             <motion.div
@@ -627,8 +627,8 @@ export function OrderStudioPage() {
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
             />
           </div>
-          <div className="px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3">
-            <Link to="/" className="shrink-0 min-w-0">
+          <div className="px-2.5 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-1.5 sm:gap-3">
+            <Link to="/" className="shrink-0 min-w-0 origin-left scale-[0.86] sm:scale-100">
               <BrandMark />
             </Link>
 
@@ -678,16 +678,16 @@ export function OrderStudioPage() {
         </AnimatePresence>
       </header>
 
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-9 pb-44 lg:pb-32">
+      <main className="relative z-10 flex-1 max-w-6xl w-full min-w-0 mx-auto px-3 sm:px-6 py-4 sm:py-9 pb-44 lg:pb-32">
         {configLoading && visibleSteps.length === 0 ? (
           <div className="py-24 flex items-center justify-center gap-3 text-light-on-surface-variant">
             <Loader2 className="w-5 h-5 animate-spin text-orange-500" />
             <span>Loading AI Order Studio...</span>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-7 items-start min-w-0">
             {/* Conversational Workspace */}
-            <section className="lg:col-span-8 flex flex-col gap-6">
+            <section className="lg:col-span-8 flex flex-col gap-5 sm:gap-6 min-w-0">
               {submittedOrder ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.96 }}
@@ -1144,7 +1144,7 @@ export function OrderStudioPage() {
                                             ease: [0.22, 1, 0.36, 1],
                                           }}
                                           onClick={() => setAnswer('timeline', tl)}
-                                          className={`cut-badge px-4 py-2 font-label text-label-md cursor-pointer ${
+                                          className={`cut-badge min-h-[38px] px-3.5 sm:px-4 py-1.5 sm:py-2 font-label text-[12.5px] sm:text-label-md cursor-pointer ${
                                             selected ? 'btn-liquid' : 'btn-glass text-zinc-800 dark:text-zinc-100'
                                           }`}
                                         >
@@ -1168,7 +1168,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-4 sm:gap-5">
                           {upCfg.upload_enabled !== false && (
                             <label
                               onDragOver={(e) => e.preventDefault()}
@@ -1176,7 +1176,7 @@ export function OrderStudioPage() {
                                 e.preventDefault();
                                 handleFileUpload(e.dataTransfer.files);
                               }}
-                              className="rounded-[24px] cursor-pointer border-2 border-dashed border-orange-400/50 bg-orange-500/[0.04] dark:bg-orange-400/[0.06] p-8 text-center flex flex-col items-center gap-2.5 hover:border-orange-500 transition-colors"
+                              className="rounded-[20px] sm:rounded-[24px] cursor-pointer border-2 border-dashed border-orange-400/50 bg-orange-500/[0.04] dark:bg-orange-400/[0.06] p-5 sm:p-8 text-center flex flex-col items-center gap-2.5 hover:border-orange-500 transition-colors"
                             >
                               <div className="drop-orb w-12 h-12 flex items-center justify-center text-orange-600 dark:text-orange-300">
                                 {uploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <UploadCloud className="w-6 h-6" />}
@@ -1202,13 +1202,13 @@ export function OrderStudioPage() {
                               {attachments.map((att, idx) => (
                                 <span
                                   key={idx}
-                                  className="cut-badge inline-flex items-center gap-2 px-3.5 py-1.5 bg-orange-500/10 border border-orange-500/25 text-orange-600 dark:text-orange-300 font-label text-label-sm"
+                                  className="cut-badge inline-flex items-center gap-2 max-w-full px-3 py-1.5 bg-orange-500/10 border border-orange-500/25 text-orange-600 dark:text-orange-300 font-label text-[12px] sm:text-label-sm"
                                 >
-                                  <span>{att.name}</span>
+                                  <span className="truncate">{att.name}</span>
                                   <button
                                     type="button"
                                     onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                                    className="cursor-pointer hover:text-rose-500"
+                                    className="cursor-pointer hover:text-rose-500 shrink-0"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1251,7 +1251,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.62, delay: 0.52, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-4">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-4">
                           {cFields.map((f, idx) => {
                             const isEmailLocked = f.key === 'contact_email';
                             return (
@@ -1395,7 +1395,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6">
                           <input
                             type={currentStep.input_type === 'phone' ? 'tel' : currentStep.input_type}
                             min={currentStep.input_type === 'number' && currentStep.options?.min !== '' ? currentStep.options?.min : undefined}
@@ -1415,8 +1415,8 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6">
-                          <label className="inline-flex items-start gap-3 cursor-pointer text-[14.5px] text-[var(--text)]">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6">
+                          <label className="inline-flex items-start gap-3 cursor-pointer text-[14px] sm:text-[14.5px] text-[var(--text)]">
                             <input
                               type="checkbox"
                               checked={Boolean(answers[currentStep.step_key])}
@@ -1435,7 +1435,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6">
                           <textarea
                             rows={4}
                             value={answers[currentStep.step_key] || ''}
@@ -1453,7 +1453,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.68, delay: 0.58, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-6">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6">
                           <select
                             value={answers[currentStep.step_key] || ''}
                             onChange={(e) => setAnswer(currentStep.step_key, e.target.value)}
@@ -1474,7 +1474,7 @@ export function OrderStudioPage() {
                           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                           transition={{ duration: 0.72, delay: 1.32, ease: [0.22, 1, 0.36, 1] }}
                         >
-                        <WaterCard variant="lg" interactive={false} className="p-5 sm:p-6 gap-4 mt-4 border-[#ff5a00]/30">
+                        <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-4 mt-4 border-[#ff5a00]/30">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <Tag className="w-4 h-4 text-[#ff5a00]" />
@@ -1583,7 +1583,7 @@ export function OrderStudioPage() {
             </section>
 
             {/* Right-side Live Order Summary (Desktop) */}
-            <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-28">
+            <aside className="hidden lg:block lg:col-span-4 min-w-0 lg:sticky lg:top-28">
               <WaterCard variant="lg" interactive={false} className="p-6 gap-5">
                 <div className="flex items-center justify-between border-b border-zinc-300/50 dark:border-white/10 pb-4">
                   <h2 className="font-headline text-title-lg text-light-on-surface dark:text-white">
@@ -1720,7 +1720,7 @@ export function OrderStudioPage() {
                   <span className="font-semibold text-[var(--text)] text-right">{estimateSummary.serviceTitle}</span>
                 </div>
                 {estimateSummary.includedPagesLabel && (
-                  <div className="flex justify-between gap-2">
+                  <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
                     <span className="text-[var(--muted)]">Included Pages / Timeline</span>
                     <span className="font-mono text-[var(--text)]">{estimateSummary.includedPagesLabel} · {estimateSummary.timeline}</span>
                   </div>

@@ -153,24 +153,24 @@ export function PackagesSlider({
   if (activeServices.length === 0) return null;
 
   return (
-    <section id="services" className="py-16 sm:py-24 overflow-hidden">
-      <div className="peelo-container">
+    <section id="services" className="py-14 sm:py-24 overflow-x-clip">
+      <div className="peelo-container min-w-0">
         {/* Section Heading */}
-        <div className="flex flex-col lg:flex-row justify-between items-start gap-5 mb-8 sm:mb-10">
-          <div className="flex items-start gap-2.5 max-w-[520px]">
-            <h2 className="peelo-h2 !text-[var(--muted)]">{heading}</h2>
-            <span className="text-[14px] text-[#ff8a3d] pt-2 font-mono font-semibold">
+        <div className="flex flex-col lg:flex-row justify-between items-start gap-4 sm:gap-5 mb-7 sm:mb-10">
+          <div className="flex items-start gap-2 max-w-[520px] min-w-0">
+            <h2 className="peelo-h2 !text-[var(--muted)] !text-[32px] sm:!text-[46px] lg:!text-[58px]">{heading}</h2>
+            <span className="text-[13px] sm:text-[14px] text-[#ff8a3d] pt-1.5 sm:pt-2 font-mono font-semibold">
               ({activeServices.length})
             </span>
           </div>
-          <p className="w-full lg:w-[56%] max-w-[600px] text-[18px] sm:text-[23px] font-medium leading-[1.35] lg:text-right text-[var(--text)] text-balance">
+          <p className="w-full lg:w-[56%] max-w-[600px] text-[15.5px] sm:text-[21px] lg:text-[23px] font-medium leading-[1.35] lg:text-right text-[var(--text)] text-balance">
             {subheading}
           </p>
         </div>
 
         {/* Filter Pills + Prev/Next Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 mb-7">
-          <div className="w-full sm:w-auto overflow-x-auto no-scrollbar -mx-1 px-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 sm:mb-7 min-w-0">
+          <div className="w-full sm:w-auto min-w-0 max-w-full overflow-x-auto no-scrollbar py-0.5">
             <div className="inline-flex flex-nowrap items-center gap-1 p-1 rounded-full bg-[var(--card)] border border-[var(--line)] min-w-max">
               {categories.map((cat) => {
                 const active = category === cat;
@@ -247,15 +247,15 @@ export function PackagesSlider({
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.05 }}
                 transition={{ duration: 0.4, delay: Math.min(idx * 0.05, 0.25) }}
-                className={`peelo-plan snap-start shrink-0 w-[86%] sm:w-[calc(50%-0.625rem)] lg:w-[calc(33.333%-0.84rem)] flex flex-col justify-between gap-5 ${
+                className={`peelo-plan !p-5 sm:!p-8 snap-start shrink-0 w-[88%] sm:w-[calc(50%-0.625rem)] lg:w-[calc(33.333%-0.84rem)] flex flex-col justify-between gap-4 sm:gap-5 min-w-0 ${
                   isHot ? 'peelo-plan-hot' : ''
                 }`}
               >
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3.5 sm:gap-4 min-w-0">
                   {/* Top Category + Badge */}
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className={`text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                      className={`text-[10.5px] sm:text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                         isHot
                           ? 'bg-[#140800]/15 border-[#140800]/25 text-[#140800] font-semibold'
                           : 'bg-[#ff5a00]/10 border-[#ff5a00]/25 text-[#ff8a3d]'
@@ -264,7 +264,7 @@ export function PackagesSlider({
                       {CATEGORY_LABELS[srv.category] || srv.category || 'Web'}
                     </span>
                     {isHot && (
-                      <span className="text-[11.5px] font-semibold px-3 py-0.5 rounded-full bg-[#140800] text-[#ff8a3d]">
+                      <span className="text-[11px] sm:text-[11.5px] font-semibold px-2.5 sm:px-3 py-0.5 rounded-full bg-[#140800] text-[#ff8a3d]">
                         Most picked
                       </span>
                     )}
@@ -272,7 +272,7 @@ export function PackagesSlider({
 
                   {/* Title */}
                   <h3
-                    className="text-[22px] sm:text-[24px] leading-[1.15] font-bold tracking-[-0.02em]"
+                    className="text-[20px] sm:text-[24px] leading-[1.15] font-bold tracking-[-0.02em]"
                     style={{ fontVariationSettings: '"wdth" 80' }}
                   >
                     {srv.title}
@@ -281,7 +281,7 @@ export function PackagesSlider({
                   {/* Independent Price Display */}
                   <div>
                     <p
-                      className={`font-serif text-[32px] sm:text-[36px] leading-none tracking-[-0.02em] ${
+                      className={`font-serif text-[27px] sm:text-[36px] leading-tight sm:leading-none tracking-[-0.02em] break-words ${
                         isHot ? 'text-[#140800]' : 'text-[var(--text)]'
                       }`}
                     >
