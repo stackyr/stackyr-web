@@ -84,31 +84,131 @@ function PackageCompareTable({ services, currency, rate }) {
             All prices are one-time development charges ({currency}). Domain, hosting &amp; applicable taxes are separate.
           </p>
         </div>
-        <span className="md:hidden self-start inline-flex items-center px-3 py-1 rounded-full bg-[var(--card)] border border-[var(--line)] font-mono text-[11px] text-[#ff8a3d]">
-          Swipe table →
-        </span>
       </div>
 
-      <div className="w-full min-w-0 rounded-[22px] sm:rounded-[28px] border border-[var(--line)] bg-[var(--card)] shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] overflow-hidden">
+      {/* Mobile & Tablet (< 1024px): Zero-scroll stacked comparison cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 lg:hidden w-full min-w-0">
+        {services.map((srv) => {
+          const defs = PACKAGE_DEFAULTS[srv.slug] || null;
+          const priceLabel = getServicePriceLabel(srv, currency, rate);
+          const scopeParts = [
+            defs?.defaultPagesLabel || 'Custom',
+            defs?.includedCatalogue
+              ? defs.includedCatalogue.replace(/ included$/i, '')
+              : '',
+          ].filter(Boolean);
+          const isHighlight = srv.slug === 'business-website' || srv.slug === 'ecommerce-pro' || srv.is_featured;
+
+          return (
+            <article
+              key={`mob-${srv.id || srv.slug}`}
+              className={`rounded-[22px] border p-4 flex flex-col gap-3.5 min-w-0 bg-[var(--card)] ${
+                isHighlight
+                  ? 'border-[#ff5a00]/45 bg-gradient-to-b from-[#ff5a00]/[0.05] to-transparent'
+                  : 'border-[var(--line)]'
+              }`}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#ff5a00]/12 border border-[#ff5a00]/25 text-[#ff8a3d] flex items-center justify-center shrink-0">
+                  <DynamicIcon name={srv.icon} className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="font-semibold text-[15px] leading-snug text-[var(--text)]">
+                      {srv.title}
+                    </h3>
+                    {srv.is_featured && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#ff5a00]/15 text-[#ff8a3d] text-[9.5px] font-semibold leading-none shrink-0">
+                        Popular
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-[10px] uppercase tracking-wide text-[var(--dim)] mt-0.5">
+                    {CATEGORY_LABELS[srv.category] || srv.category}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-3 rounded-2xl bg-[var(--bg-elev)] border border-[var(--line)]/70">
+                <div>
+                  <span className="block font-mono text-[9.5px] uppercase tracking-wider text-[var(--dim)]">
+                    Price ({currency})
+                  </span>
+                  <span className="font-mono font-bold text-[15.5px] text-[#ff8a3d] tabular-nums">
+                    {priceLabel}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="block font-mono text-[9.5px] uppercase tracking-wider text-[var(--dim)]">
+                    Timeline · Scope
+                  </span>
+                  <span className="block font-mono text-[11.5px] font-medium text-[var(--text)]">
+                    {srv.timeline} · {scopeParts[0]}
+                  </span>
+                  {scopeParts[1] && (
+                    <span className="block font-mono text-[10px] text-[var(--dim)]">
+                      {scopeParts[1]}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {COMPARE_FEATURES.map((feat) => {
+                  const included = feat.check(srv, defs);
+                  return (
+                    <div
+                      key={feat.key}
+                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[11.5px] ${
+                        included
+                          ? 'bg-emerald-500/[0.08] border-emerald-500/25 text-[var(--text)]'
+                          : 'bg-[var(--bg-elev)]/60 border-[var(--line)]/60 text-[var(--dim)]'
+                      }`}
+                    >
+                      {included ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" strokeWidth={2.5} />
+                      ) : (
+                        <Minus className="w-3.5 h-3.5 text-[var(--dim)] shrink-0" />
+                      )}
+                      <span className="truncate">{feat.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <Link
+                to={`/order?service=${encodeURIComponent(srv.slug)}`}
+                className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00] text-[#140800] font-semibold text-[13px] mt-auto"
+              >
+                <span>Order Package</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Desktop (>= 1024px): Rounded Side-by-Side Comparison Table */}
+      <div className="hidden lg:block w-full min-w-0 rounded-[28px] border border-[var(--line)] bg-[var(--card)] shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] overflow-hidden">
         <div className="w-full min-w-0 overflow-x-auto no-scrollbar">
-          <table className="w-full min-w-[820px] sm:min-w-[920px] border-collapse text-left">
+          <table className="w-full min-w-[920px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-[var(--line)] bg-[var(--bg-elev)]/90 font-mono text-[10.5px] sm:text-[11px] uppercase tracking-wider text-[var(--muted)]">
-                <th className="sticky left-0 z-10 bg-[var(--bg-elev)] py-3.5 sm:py-4 px-3.5 sm:px-6 min-w-[175px] sm:min-w-[240px] border-r border-[var(--line)]/60">
+              <tr className="border-b border-[var(--line)] bg-[var(--bg-elev)]/90 font-mono text-[11px] uppercase tracking-wider text-[var(--muted)]">
+                <th className="sticky left-0 z-10 bg-[var(--bg-elev)] py-4 px-6 min-w-[240px] border-r border-[var(--line)]/60">
                   Package
                 </th>
-                <th className="py-3.5 sm:py-4 px-3 sm:px-4 whitespace-nowrap">Price ({currency})</th>
-                <th className="py-3.5 sm:py-4 px-3 sm:px-4 whitespace-nowrap">Timeline</th>
-                <th className="py-3.5 sm:py-4 px-3 sm:px-4 whitespace-nowrap">Scope / Pages</th>
+                <th className="py-4 px-4 whitespace-nowrap">Price ({currency})</th>
+                <th className="py-4 px-4 whitespace-nowrap">Timeline</th>
+                <th className="py-4 px-4 whitespace-nowrap">Scope / Pages</th>
                 {COMPARE_FEATURES.map((feat) => (
-                  <th key={feat.key} className="py-3.5 sm:py-4 px-2.5 sm:px-3 text-center whitespace-nowrap">
+                  <th key={feat.key} className="py-4 px-3 text-center whitespace-nowrap">
                     {feat.label}
                   </th>
                 ))}
-                <th className="py-3.5 sm:py-4 px-3.5 sm:px-5 text-right whitespace-nowrap">Action</th>
+                <th className="py-4 px-5 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--line)]/60 text-[12.5px] sm:text-[13.5px]">
+            <tbody className="divide-y divide-[var(--line)]/60 text-[13.5px]">
               {services.map((srv) => {
                 const defs = PACKAGE_DEFAULTS[srv.slug] || null;
                 const priceLabel = getServicePriceLabel(srv, currency, rate);
@@ -127,21 +227,21 @@ function PackageCompareTable({ services, currency, rate }) {
                       isHighlight ? 'bg-[#ff5a00]/[0.025]' : ''
                     }`}
                   >
-                    <td className="sticky left-0 z-10 bg-[var(--card)] group-hover:bg-[#1e1712] transition-colors py-3.5 sm:py-4 px-3.5 sm:px-6 border-r border-[var(--line)]/60">
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-[155px] sm:min-w-[210px]">
-                        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#ff5a00]/12 border border-[#ff5a00]/25 text-[#ff8a3d] flex items-center justify-center shrink-0">
-                          <DynamicIcon name={srv.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <td className="sticky left-0 z-10 bg-[var(--card)] group-hover:bg-[#1e1712] transition-colors py-4 px-6 border-r border-[var(--line)]/60">
+                      <div className="flex items-center gap-3 min-w-[210px]">
+                        <span className="w-9 h-9 rounded-xl bg-[#ff5a00]/12 border border-[#ff5a00]/25 text-[#ff8a3d] flex items-center justify-center shrink-0">
+                          <DynamicIcon name={srv.icon} className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">
-                          <p className="font-semibold text-[var(--text)] leading-tight text-[12.5px] sm:text-[13.5px]">
+                          <p className="font-semibold text-[var(--text)] leading-tight text-[13.5px]">
                             {srv.title}
                           </p>
-                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                            <span className="font-mono text-[9.5px] sm:text-[10.5px] uppercase text-[var(--dim)]">
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="font-mono text-[10.5px] uppercase text-[var(--dim)]">
                               {CATEGORY_LABELS[srv.category] || srv.category}
                             </span>
                             {srv.is_featured && (
-                              <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#ff5a00]/15 text-[#ff8a3d] text-[9px] sm:text-[9.5px] font-semibold leading-none">
+                              <span className="px-2 py-0.5 rounded-full bg-[#ff5a00]/15 text-[#ff8a3d] text-[9.5px] font-semibold leading-none">
                                 Popular
                               </span>
                             )}
@@ -150,22 +250,22 @@ function PackageCompareTable({ services, currency, rate }) {
                       </div>
                     </td>
 
-                    <td className="py-3.5 sm:py-4 px-3 sm:px-4 whitespace-nowrap">
-                      <span className="font-mono font-bold text-[#ff8a3d] tabular-nums text-[12.5px] sm:text-[13.5px]">
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className="font-mono font-bold text-[#ff8a3d] tabular-nums text-[13.5px]">
                         {priceLabel}
                       </span>
                     </td>
 
-                    <td className="py-3.5 sm:py-4 px-3 sm:px-4 whitespace-nowrap font-mono text-[11.5px] sm:text-[12.5px] text-[var(--muted)]">
+                    <td className="py-4 px-4 whitespace-nowrap font-mono text-[12.5px] text-[var(--muted)]">
                       {srv.timeline}
                     </td>
 
-                    <td className="py-3.5 sm:py-4 px-3 sm:px-4">
-                      <span className="block text-[12px] sm:text-[12.5px] font-medium text-[var(--text)] whitespace-nowrap">
+                    <td className="py-4 px-4">
+                      <span className="block text-[12.5px] font-medium text-[var(--text)] whitespace-nowrap">
                         {scopeParts[0]}
                       </span>
                       {scopeParts[1] && (
-                        <span className="block font-mono text-[10px] sm:text-[10.5px] text-[var(--dim)] whitespace-nowrap">
+                        <span className="block font-mono text-[10.5px] text-[var(--dim)] whitespace-nowrap">
                           {scopeParts[1]}
                         </span>
                       )}
@@ -174,18 +274,18 @@ function PackageCompareTable({ services, currency, rate }) {
                     {COMPARE_FEATURES.map((feat) => {
                       const included = feat.check(srv, defs);
                       return (
-                        <td key={feat.key} className="py-3.5 sm:py-4 px-2.5 sm:px-3 text-center">
+                        <td key={feat.key} className="py-4 px-3 text-center">
                           {included ? (
                             <span
                               title="Included in package"
-                              className="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400"
                             >
-                              <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
+                              <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                             </span>
                           ) : (
                             <span
                               title="Available as add-on in Order Studio"
-                              className="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]/60 text-[var(--dim)]"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]/60 text-[var(--dim)]"
                             >
                               <Minus className="w-3 h-3" />
                             </span>
@@ -194,13 +294,13 @@ function PackageCompareTable({ services, currency, rate }) {
                       );
                     })}
 
-                    <td className="py-3.5 sm:py-4 px-3.5 sm:px-5 text-right whitespace-nowrap">
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
                       <Link
                         to={`/order?service=${encodeURIComponent(srv.slug)}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00] text-[#140800] font-semibold text-[12px] sm:text-[12.5px] hover:opacity-95 transition-opacity"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00] text-[#140800] font-semibold text-[12.5px] hover:opacity-95 transition-opacity"
                       >
                         <span>Order</span>
-                        <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                     </td>
                   </tr>
@@ -210,8 +310,8 @@ function PackageCompareTable({ services, currency, rate }) {
           </table>
         </div>
 
-        <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-[var(--line)] bg-[var(--bg-elev)]/80 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-[11.5px] text-[var(--muted)]">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+        <div className="px-6 py-3.5 border-t border-[var(--line)] bg-[var(--bg-elev)]/80 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--muted)]">
+          <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400">
                 <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
@@ -225,10 +325,27 @@ function PackageCompareTable({ services, currency, rate }) {
               Optional paid add-on
             </span>
           </div>
-          <span className="font-mono text-[10.5px] sm:text-[11px] text-[var(--dim)]">
+          <span className="font-mono text-[11px] text-[var(--dim)]">
             {services.length} package{services.length === 1 ? '' : 's'} shown
           </span>
         </div>
+      </div>
+
+      {/* Mobile Legend */}
+      <div className="lg:hidden flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--muted)]">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2.5} />
+            Included (₹0 / $0)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Minus className="w-3.5 h-3.5 text-[var(--dim)]" />
+            Optional add-on
+          </span>
+        </div>
+        <span className="font-mono text-[10.5px] text-[var(--dim)]">
+          {services.length} package{services.length === 1 ? '' : 's'}
+        </span>
       </div>
     </section>
   );
