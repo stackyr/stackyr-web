@@ -52,8 +52,22 @@ export function PackagesSlider({
     if (filtered.some((s) => s.slug === 'business-website')) return 'business-website';
     if (filtered.some((s) => s.slug === 'ecommerce-starter')) return 'ecommerce-starter';
     if (filtered.some((s) => s.slug === 'web-app-saas')) return 'web-app-saas';
+    const firstFeatured = filtered.find((s) => s.is_featured === true);
+    if (firstFeatured?.slug) return firstFeatured.slug;
     return filtered[1]?.slug || filtered[0]?.slug || '';
   }, [filtered]);
+
+  // Always place the "Most picked" card in the 2nd position (center of the 3-card view)
+  const ordered = useMemo(() => {
+    if (filtered.length < 2 || !hotSlug) return filtered;
+    const list = [...filtered];
+    const hotIdx = list.findIndex((s) => s.slug === hotSlug);
+    if (hotIdx !== -1 && hotIdx !== 1) {
+      const [hotItem] = list.splice(hotIdx, 1);
+      list.splice(1, 0, hotItem);
+    }
+    return list;
+  }, [filtered, hotSlug]);
 
   const updateScrollState = () => {
     const el = trackRef.current;
@@ -83,7 +97,7 @@ export function PackagesSlider({
     setActiveIndex(0);
     const id = setTimeout(updateScrollState, 120);
     return () => clearTimeout(id);
-  }, [category, filtered.length]);
+  }, [category, ordered.length]);
 
   useEffect(() => {
     const onResize = () => updateScrollState();
@@ -222,7 +236,7 @@ export function PackagesSlider({
           onPointerLeave={onPointerUp}
           className="flex gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-3 -mx-1 px-1 cursor-grab select-none items-stretch"
         >
-          {filtered.map((srv, idx) => {
+          {ordered.map((srv, idx) => {
             const isHot = srv.slug === hotSlug;
             const priceLabel = getServicePriceLabel(srv, currency, rate);
             return (
@@ -315,7 +329,7 @@ export function PackagesSlider({
         {/* Dots + View All Link */}
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-1.5 flex-wrap justify-center">
-            {filtered.map((srv, idx) => (
+            {ordered.map((srv, idx) => (
               <button
                 key={srv.slug || idx}
                 type="button"
