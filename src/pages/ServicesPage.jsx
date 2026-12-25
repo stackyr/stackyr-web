@@ -259,45 +259,49 @@ export function ServicesPage() {
       className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-12"
       style={{ paddingTop: 'calc(clamp(96px, 11vw, 130px) + var(--top-banner-h, 0px))' }}
     >
-      <div className="text-center max-w-2xl mx-auto flex flex-col items-center gap-5">
-        <span className="cut-badge btn-glass inline-flex items-center gap-1.5 px-4 py-1.5 font-label text-label-sm text-orange-600 dark:text-orange-300">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Transparent One-Time Development Pricing</span>
-        </span>
-        <h1 className="peelo-h2">
-          Services &amp; <span className="text-[#ff5a00]">Pricing</span>
-        </h1>
-        <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-          Pick a package below, compare features side-by-side underneath, and customize inside our AI Order Studio.
-        </p>
+      <div className="flex flex-col items-center gap-6">
+        <div className="text-center max-w-2xl mx-auto flex flex-col items-center gap-5">
+          <span className="cut-badge btn-glass inline-flex items-center gap-1.5 px-4 py-1.5 font-label text-label-sm text-orange-600 dark:text-orange-300">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Transparent One-Time Development Pricing</span>
+          </span>
+          <h1 className="peelo-h2">
+            Services &amp; <span className="text-[#ff5a00]">Pricing</span>
+          </h1>
+          <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            Pick a package below, compare features side-by-side underneath, and customize inside our AI Order Studio.
+          </p>
+        </div>
 
-        {/* Category Filter Tabs */}
-        <div className="max-w-full overflow-x-auto no-scrollbar">
-          <div className="inline-flex flex-nowrap items-center gap-1 p-1.5 rounded-full glass-panel min-w-max">
-            {categories.map((cat) => {
-              const active = category === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`relative px-4 py-1.5 rounded-full font-label text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-                    active
-                      ? 'text-white dark:text-zinc-950 font-semibold'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="services-filter-pill"
-                      transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                      className="absolute inset-0 rounded-full btn-liquid"
-                    />
-                  )}
-                  <span className="relative z-[1]">{CATEGORY_LABELS[cat] || cat}</span>
-                </button>
-              );
-            })}
+        {/* Category Filter Tabs (full-width so rounded bar never clips on desktop or mobile) */}
+        <div className="w-full overflow-x-auto no-scrollbar py-1">
+          <div className="w-max mx-auto px-1">
+            <div className="inline-flex flex-nowrap items-center gap-1 p-1.5 rounded-full bg-[var(--card)] border border-[var(--line)]">
+              {categories.map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategory(cat)}
+                    className={`relative px-4 py-1.5 rounded-full font-label text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'text-[#140800] font-semibold'
+                        : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="services-filter-pill"
+                        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                        className="absolute inset-0 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00]"
+                      />
+                    )}
+                    <span className="relative z-[1]">{CATEGORY_LABELS[cat] || cat}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
