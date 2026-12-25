@@ -5,8 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, CheckCircle2, Loader2, Send, MessageCircle, X, ExternalLink, Mail, Phone } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { getServiceDisplayPrice } from '../lib/formDefaults';
-import { formatDisplayMoney } from '../lib/quotationPdf';
+import { PackagesSlider } from '../components/PackagesSlider';
 import { useToast } from '../context/ToastContext';
 import { supabase, invokeSendEmail } from '../lib/supabase';
 import { isValidEmail, isValidName, isValidPhone, sanitizeSafeUrl, sanitizeText } from '../lib/validation';
@@ -1067,81 +1066,18 @@ export function HomePage() {
         )}
 
       {/* ================= PLANS / SERVICES (With Solid Orange Highlight Card!) ================= */}
-      {featuredServices.length > 0 && (
-        <section id="services" className="py-20 sm:py-24">
-          <div className="peelo-container">
-            <div className="flex flex-col lg:flex-row justify-between items-start gap-6 mb-14 sm:mb-20">
-              <div className="flex items-start gap-2.5 max-w-[520px]">
-                <h2 className="peelo-h2 !text-[var(--muted)]">
-                  {content.services_heading || 'Packages'}
-                </h2>
-              </div>
-              <p className="w-full lg:w-[58%] max-w-[600px] text-[20px] sm:text-[26px] font-medium leading-[1.3] lg:text-right text-[var(--text)] text-balance">
-                {content.services_subheading || 'Transparent starting scopes. Pick a package and customize features inside our AI Order Studio.'}
-              </p>
-            </div>
-
-            <div
-              className={`grid grid-cols-1 gap-6 ${
-                featuredServices.length >= 4
-                  ? 'md:grid-cols-2 xl:grid-cols-4'
-                  : 'lg:grid-cols-3'
-              }`}
-            >
-              {featuredServices.map((srv, idx) => {
-                const isHot = idx === hotIndex;
-                return (
-                  <motion.div
-                    key={srv.id}
-                    initial={{ opacity: 0, y: 24 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.02 }}
-                    transition={{ duration: 0.45, delay: idx * 0.06 }}
-                    className={`peelo-plan h-full ${isHot ? 'peelo-plan-hot' : ''}`}
-                  >
-                    {isHot && (
-                      <span className="absolute top-5 right-5 text-[12.5px] font-semibold px-3 py-1 rounded-full bg-[#140800] text-[#ff8a3d]">
-                        Most picked
-                      </span>
-                    )}
-                    <h3
-                      className="text-[24px] font-bold tracking-[-0.02em] pr-20"
-                      style={{ fontVariationSettings: '"wdth" 80' }}
-                    >
-                      {srv.title}
-                    </h3>
-                    <div className="peelo-plan-price">
-                      {formatDisplayMoney(getServiceDisplayPrice(srv, currency, rate), currency)}
-                      <small className={`block text-[14px] font-sans mt-1.5 ${isHot ? 'text-[#3a1500]' : 'text-[var(--muted)]'}`}>
-                        starting · {srv.timeline}
-                      </small>
-                    </div>
-                    <p className={`text-[15px] leading-snug ${isHot ? 'peelo-plan-muted' : 'text-[var(--muted)]'}`}>
-                      {srv.short_desc}
-                    </p>
-                    <ul className="flex flex-col gap-2.5 flex-1 text-[15px]">
-                      {(Array.isArray(srv.features) ? srv.features : []).slice(0, 4).map((feat, i) => (
-                        <li key={i} className="peelo-plan-li">
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <Link
-                      to={`/order?service=${encodeURIComponent(srv.slug)}`}
-                      className="p-btn w-full mt-2"
-                    >
-                      <span>Start {srv.title.split(' ')[0]}</span>
-                    </Link>
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            <p className="mt-7 text-center text-[var(--dim)] text-[14px]">
-              100% source code ownership on delivery. Fixed quote confirmed by a senior architect within 4 business hours.
-            </p>
-          </div>
-        </section>
+      {/* ================= PACKAGES SLIDER (Modern Horizontal Snap Carousel) ================= */}
+      {services.length > 0 && (
+        <PackagesSlider
+          services={services}
+          currency={currency}
+          rate={rate}
+          heading={content.services_heading || 'Packages'}
+          subheading={
+            content.services_subheading ||
+            'Transparent starting scopes. Slide through all packages and customize inside our AI Order Studio.'
+          }
+        />
       )}
 
       {/* ================= REVIEWS (Peelo 9-col Drag & Snap Slider) ================= */}

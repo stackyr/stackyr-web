@@ -33,16 +33,20 @@ import {
 import {
   DEFAULT_BUDGET_OPTS,
   DEFAULT_UPLOAD_OPTS,
+  PACKAGE_DEFAULTS,
+  computeOrderEstimate,
+  filterOptionsForProject,
   getNormalizedContactFields,
   getOptionAmount,
-  getServiceDisplayPrice,
+  matchesConditionValue,
 } from '../lib/formDefaults';
 import { formatDisplayMoney } from '../lib/quotationPdf';
 import { BrandMark } from '../components/BrandMark';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
 
-const DRAFT_KEY = 'stackyr_order_draft_v1';
+const DRAFT_KEY = 'stackyr_order_draft_v2';
+const LEGACY_DRAFT_KEY = 'stackyr_order_draft_v1';
 
 function generateOrderCode() {
   const year = new Date().getFullYear();
@@ -63,6 +67,8 @@ export function OrderStudioPage() {
 
   const [answers, setAnswers] = useState(() => {
     try {
+      // Remove legacy v1 draft containing obsolete feature keys/prices
+      window.localStorage.removeItem(LEGACY_DRAFT_KEY);
       const raw = window.localStorage.getItem(DRAFT_KEY);
       return raw ? JSON.parse(raw) : {};
     } catch {
@@ -98,18 +104,42 @@ export function OrderStudioPage() {
   }, [currency]);
 
   const regionPricingTitle =
-    currency === 'INR' ? 'India Regional Pricing (INR ₹)' : 'International Pricing (USD $)';
+    currency === 'INR' ? 'India Pricing (INR ₹)' : 'International Pricing (USD $)';
   const regionPricingDesc =
     currency === 'INR'
-      ? 'Domestic rates tailored for Indian businesses (excl. 18% GST).'
-      : 'Adjusted for global market scope, cross-timezone support & international payment/FX fees.';
+      ? 'Independent one-time development rates in INR. Domain, hosting & applicable taxes are separate.'
+      : 'Independent one-time development rates in USD. Domain, hosting & applicable taxes are separate.';
+
+  // Prefills default included pages & delivery timeline whenever a package is selected
+  const applyPackageDefaults = (slug, prev) => {
+    if (!slug || slug === prev.project_type) return prev;
+    const defs = PACKAGE_DEFAULTS[slug];
+    const next = {
+      ...prev,
+      project_type: slug,
+      // Reset package-specific conditional selections so old values never leak/double-charge
+      catalogue_scope: '',
+      ecommerce_catalog: '',
+      advanced_architecture: '',
+      saas_architecture: '',
+    };
+    if (defs) {
+      next.pages_scope = 'included';
+      if (defs.defaultTimeline) {
+        next.timeline = defs.defaultTimeline;
+      }
+      // Auto-select the included catalogue tier when applicable
+      if (slug === 'local-shop') next.catalogue_scope = 'local-up-to-20';
+      if (slug === 'restaurant-cafe') next.catalogue_scope = 'rest-up-to-30';
+      if (slug === 'ecommerce-starter') next.catalogue_scope = 'ecom-s-up-to-50';
+      if (slug === 'ecommerce-pro') next.catalogue_scope = 'ecom-p-up-to-250';
+    }
+    return next;
+  };
 
   useEffect(() => {
     if (!preselectedSlug) return;
-    setAnswers((prev) => {
-      if (prev.project_type === preselectedSlug) return prev;
-      return { ...prev, project_type: preselectedSlug };
-    });
+    setAnswers((prev) => applyPackageDefaults(preselectedSlug, prev));
   }, [preselectedSlug]);
 
   useEffect(() => {
@@ -137,9 +167,7 @@ export function OrderStudioPage() {
     return active.filter((step) => {
       if (!step.depends_on_key) return true;
       const depVal = answers[step.depends_on_key];
-      if (!step.depends_on_value) return Boolean(depVal);
-      if (Array.isArray(depVal)) return depVal.includes(step.depends_on_value);
-      return String(depVal || '') === String(step.depends_on_value);
+      return matchesConditionValue(depVal, step.depends_on_value);
     });
   }, [formSteps, answers]);
 
@@ -203,105 +231,24 @@ export function OrderStudioPage() {
   }, [visibleSteps, currentIdx, answers, services, attachments.length, currency]);
 
   const estimateSummary = useMemo(() => {
-    let baseUsd = 0;
-    let baseInr = 0;
-    let serviceTitle = '';
-    const projectTypeVal = answers.project_type;
-    const projectStep = formSteps.find((s) => s.step_key === 'project_type');
-
-    if (projectTypeVal) {
-      if (projectTypeVal === '__custom__') {
-        serviceTitle = String(answers.project_type_custom || 'Custom Web Project').trim() || 'Custom Web Project';
-      } else {
-        const matchedOpt = (Array.isArray(projectStep?.options) ? projectStep.options : []).find(
-          (o) => o.value === projectTypeVal || o.label === projectTypeVal
-        );
-        const matchedSrv = services.find((s) => s.slug === projectTypeVal);
-        if (matchedOpt) {
-          baseUsd += getOptionAmount(matchedOpt, 'USD', rate, 'price');
-          baseInr += getOptionAmount(matchedOpt, 'INR', rate, 'price');
-          serviceTitle = matchedOpt.label || matchedSrv?.title || projectTypeVal;
-        } else if (matchedSrv) {
-          baseUsd += getServiceDisplayPrice(matchedSrv, 'USD', rate);
-          baseInr += getServiceDisplayPrice(matchedSrv, 'INR', rate);
-          serviceTitle = matchedSrv.title;
-        } else {
-          serviceTitle = projectTypeVal;
-        }
-      }
-    }
-
-    formSteps.forEach((step) => {
-      if (step.step_key === 'project_type') return;
-      const val = answers[step.step_key];
-      const opts = Array.isArray(step.options) ? step.options : [];
-      if (Array.isArray(val)) {
-        val.forEach((v) => {
-          const opt = opts.find((o) => o.value === v || o.label === v);
-          if (opt) {
-            baseUsd += getOptionAmount(opt, 'USD', rate, 'auto');
-            baseInr += getOptionAmount(opt, 'INR', rate, 'auto');
-          }
-        });
-      } else if (val) {
-        const opt = opts.find((o) => o.value === val || o.label === val);
-        if (opt) {
-          baseUsd += getOptionAmount(opt, 'USD', rate, 'auto');
-          baseInr += getOptionAmount(opt, 'INR', rate, 'auto');
-        }
-      }
+    const calc = computeOrderEstimate({
+      answers,
+      formSteps,
+      services,
+      currency,
+      rate,
+      appliedCoupon,
     });
-
-    const userBudgetCurr =
-      currency === 'INR'
-        ? Number(answers.budget_amount_inr || 0)
-        : Number(answers.budget_amount_usd || 0);
-
-    const estimatedBase = currency === 'INR' ? baseInr : baseUsd;
-    const numericBase = userBudgetCurr > 0 ? userBudgetCurr : estimatedBase;
-
-    const discountAmount = appliedCoupon
-      ? appliedCoupon.discount_type === 'percent'
-        ? Math.min(
-            numericBase,
-            appliedCoupon.max_discount !== null && appliedCoupon.max_discount !== undefined
-              ? Math.min(
-                  Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100),
-                  currency === 'INR'
-                    ? Math.round(Number(appliedCoupon.max_discount) * rate)
-                    : Number(appliedCoupon.max_discount)
-                )
-              : Math.round((numericBase * Number(appliedCoupon.discount_value)) / 100)
-          )
-        : Math.min(
-            numericBase,
-            currency === 'INR'
-              ? Math.round((Number(appliedCoupon.discount_value) || 0) * rate)
-              : Number(appliedCoupon.discount_value) || 0
-          )
-      : 0;
-    const finalTotal = Math.max(0, numericBase - discountAmount);
-    const finalUsd = currency === 'USD' ? finalTotal : baseUsd;
-    const finalInr = currency === 'INR' ? finalTotal : baseInr;
-
-    const targetBudget =
-      numericBase > 0 ? formatDisplayMoney(numericBase, currency) : 'Calibrating...';
+    const prefix = calc.isCustomQuote && calc.baseInr > 0 ? 'From ' : '';
+    const displayBudget =
+      calc.subtotal > 0 ? `${prefix}${formatDisplayMoney(calc.subtotal, currency)}` : 'Custom Quote';
+    const displayFinal =
+      calc.finalTotal > 0 ? `${prefix}${formatDisplayMoney(calc.finalTotal, currency)}` : 'Custom Quote';
 
     return {
-      serviceTitle: serviceTitle || 'Not selected yet',
-      estimatedBase,
-      baseUsd,
-      baseInr,
-      numericBase,
-      discountAmount,
-      finalTotal,
-      finalUsd,
-      finalInr,
-      displayBudget: targetBudget,
-      displayFinal: numericBase > 0 ? formatDisplayMoney(finalTotal, currency) : 'Calibrating...',
-      features: Array.isArray(answers.core_features) ? answers.core_features : [],
-      designVibe: answers.design_vibe || '—',
-      timeline: answers.timeline || '2–3 Weeks',
+      ...calc,
+      displayBudget,
+      displayFinal,
     };
   }, [answers, formSteps, services, appliedCoupon, currency, rate]);
 
@@ -356,7 +303,12 @@ export function OrderStudioPage() {
   }, [preselectedCoupon, configLoading]);
 
   const setAnswer = (key, value) => {
-    setAnswers((prev) => ({ ...prev, [key]: value }));
+    setAnswers((prev) => {
+      if (key === 'project_type') {
+        return applyPackageDefaults(value, prev);
+      }
+      return { ...prev, [key]: value };
+    });
     setErrorMsg('');
   };
 
@@ -547,6 +499,11 @@ export function OrderStudioPage() {
         ...cleanedAnswers,
         preferred_currency: currency,
         exchange_rate: Number(rate) || 85,
+        project_title_snapshot: estimateSummary.serviceTitle,
+        included_features: estimateSummary.includedDisplay,
+        line_items: estimateSummary.lineItems,
+        manual_quote_items: estimateSummary.manualQuoteItems,
+        is_custom_quote: estimateSummary.isCustomQuote,
         estimated_inr: estimateSummary.finalInr > 0 ? estimateSummary.finalInr : estimateSummary.baseInr || undefined,
         estimated_usd: estimateSummary.finalUsd > 0 ? estimateSummary.finalUsd : estimateSummary.baseUsd || undefined,
         final_estimate_currency: currency,
@@ -869,11 +826,24 @@ export function OrderStudioPage() {
                       {currentStep.input_type === 'cards' && (() => {
                         const customKey = `${currentStep.step_key}_custom`;
                         const isCustomSelected = answers[currentStep.step_key] === '__custom__';
-                        const cardOpts = Array.isArray(currentStep.options) ? currentStep.options : [];
+                        const rawCardOpts = Array.isArray(currentStep.options) ? currentStep.options : [];
+                        const cardOpts =
+                          currentStep.step_key === 'project_type'
+                            ? rawCardOpts
+                            : filterOptionsForProject(rawCardOpts, answers.project_type);
                         return (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4">
                           {cardOpts.map((opt, idx) => {
                             const selected = answers[currentStep.step_key] === opt.value;
+                            const isProjStep = currentStep.step_key === 'project_type';
+                            const liveSrv = isProjStep ? services.find((s) => s.slug === opt.value) : null;
+                            const optPrice = isProjStep && liveSrv
+                              ? (currency === 'INR'
+                                  ? (Number(liveSrv.base_price_inr) > 0 ? Number(liveSrv.base_price_inr) : getOptionAmount(opt, 'INR', rate, 'price'))
+                                  : (Number(liveSrv.base_price) > 0 ? Number(liveSrv.base_price) : getOptionAmount(opt, 'USD', rate, 'price')))
+                              : getOptionAmount(opt, currency, rate, 'price');
+                            const showCustomBadge = Boolean(opt.custom_quote && optPrice === 0);
+                            const isCustomFrom = Boolean(opt.is_custom_quote || opt.value === 'web-app-saas');
                             return (
                               <motion.div
                                 key={idx}
@@ -903,17 +873,33 @@ export function OrderStudioPage() {
                                     <div className="flex-1 min-w-0">
                                       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
                                         <h3 className="font-headline text-[14.5px] sm:text-title-md leading-snug text-light-on-surface dark:text-white">
-                                          {opt.label}
+                                          {liveSrv?.title || opt.label}
                                         </h3>
-                                        {getOptionAmount(opt, currency, rate, 'price') > 0 && (
-                                          <span className="cut-badge px-2 py-0.5 bg-orange-500/12 font-mono text-[11px] sm:text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
-                                            {fmtCurr(getOptionAmount(opt, currency, rate, 'price'))}
+                                        {showCustomBadge ? (
+                                          <span className="cut-badge px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 font-mono text-[10.5px] text-amber-400 shrink-0">
+                                            Custom Quote
                                           </span>
-                                        )}
+                                        ) : optPrice > 0 ? (
+                                          <span className="cut-badge px-2 py-0.5 bg-orange-500/12 font-mono text-[11px] sm:text-label-sm text-orange-600 dark:text-orange-300 tabular-nums shrink-0">
+                                            {isCustomFrom ? `From ${fmtCurr(optPrice)}` : fmtCurr(optPrice)}
+                                          </span>
+                                        ) : currentStep.step_key !== 'design_vibe' ? (
+                                          <span className="cut-badge px-2 py-0.5 bg-emerald-500/12 font-mono text-[10.5px] text-emerald-400 shrink-0">
+                                            Included
+                                          </span>
+                                        ) : null}
                                       </div>
-                                      {opt.desc && (
+                                      {(liveSrv?.short_desc || opt.desc) && (
                                         <p className="font-body text-[12.5px] sm:text-body-sm leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-                                          {opt.desc}
+                                          {liveSrv?.short_desc || opt.desc}
+                                        </p>
+                                      )}
+                                      {isProjStep && (opt.timeline || liveSrv?.timeline || opt.included_pages) && (
+                                        <p className="font-mono text-[10.5px] text-[var(--dim)] mt-1.5">
+                                          {[
+                                            opt.included_pages ? `${opt.included_pages} page(s)` : '',
+                                            liveSrv?.timeline || opt.timeline || '',
+                                          ].filter(Boolean).join(' · ')}
                                         </p>
                                       )}
                                     </div>
@@ -988,14 +974,20 @@ export function OrderStudioPage() {
                           <WaterCard variant="lg" interactive={false} className="p-4 sm:p-6 gap-3.5">
                             <div className="flex flex-wrap gap-2 sm:gap-2.5">
                               {chipOpts.map((opt, idx) => {
+                                const isIncluded =
+                                  currentStep.step_key === 'core_features' &&
+                                  (estimateSummary.includedFeatureSet.has(opt.value) ||
+                                    estimateSummary.disabledFeatureSet.has(opt.value));
                                 const selectedList = Array.isArray(answers[currentStep.step_key])
                                   ? answers[currentStep.step_key]
                                   : [];
-                                const isSelected = selectedList.includes(opt.value);
+                                const isSelected = !isIncluded && selectedList.includes(opt.value);
                                 return (
                                   <motion.button
                                     key={idx}
                                     type="button"
+                                    disabled={isIncluded}
+                                    title={isIncluded ? 'Already included in your selected package (₹0 / $0)' : undefined}
                                     initial={{ opacity: 0, y: 12, filter: 'blur(8px)', scale: 0.95 }}
                                     animate={{ opacity: 1, y: 0, filter: 'blur(0px)', scale: 1 }}
                                     transition={{
@@ -1003,23 +995,35 @@ export function OrderStudioPage() {
                                       delay: 0.28 + Math.min(idx * 0.05, 0.45),
                                       ease: [0.22, 1, 0.36, 1],
                                     }}
-                                    onClick={() => toggleChip(currentStep.step_key, opt.value)}
-                                    className={`cut-badge inline-flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 py-2 font-label text-[12.5px] sm:text-label-md border cursor-pointer transition-colors ${
-                                      isSelected
-                                        ? 'btn-liquid'
-                                        : 'btn-glass text-zinc-800 dark:text-zinc-100'
+                                    onClick={() => !isIncluded && toggleChip(currentStep.step_key, opt.value)}
+                                    className={`cut-badge inline-flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-3 sm:px-4 py-2 font-label text-[12.5px] sm:text-label-md border transition-colors ${
+                                      isIncluded
+                                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-400 cursor-not-allowed'
+                                        : isSelected
+                                          ? 'btn-liquid cursor-pointer'
+                                          : 'btn-glass text-zinc-800 dark:text-zinc-100 cursor-pointer'
                                     }`}
                                   >
                                     <DynamicIcon
                                       name={opt.icon}
-                                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isSelected ? 'text-[#140800]' : 'text-orange-500'}`}
+                                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
+                                        isIncluded
+                                          ? 'text-emerald-400'
+                                          : isSelected
+                                            ? 'text-[#140800]'
+                                            : 'text-orange-500'
+                                      }`}
                                     />
                                     <span className="leading-tight">{opt.label}</span>
-                                    {getOptionAmount(opt, currency, rate, 'cost') > 0 && (
+                                    {isIncluded ? (
+                                      <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 shrink-0">
+                                        Included · {currency === 'INR' ? '₹0' : '$0'}
+                                      </span>
+                                    ) : getOptionAmount(opt, currency, rate, 'cost') > 0 ? (
                                       <span className={`font-mono text-[11px] sm:text-label-sm shrink-0 ${isSelected ? 'opacity-80' : 'text-zinc-500 dark:text-zinc-400'}`}>
                                         +{fmtCurr(getOptionAmount(opt, currency, rate, 'cost'))}
                                       </span>
-                                    )}
+                                    ) : null}
                                   </motion.button>
                                 );
                               })}
@@ -1039,14 +1043,19 @@ export function OrderStudioPage() {
                             </div>
 
                             {showCustom && (
-                              <input
-                                type="text"
-                                autoFocus
-                                value={answers[customKey] || ''}
-                                onChange={(e) => setAnswer(customKey, e.target.value)}
-                                placeholder="e.g. Custom ERP sync, referral program, live auction..."
-                                className="glass-input w-full px-4 py-2.5 text-[14px]"
-                              />
+                              <div className="flex flex-col gap-1.5">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={answers[customKey] || ''}
+                                  onChange={(e) => setAnswer(customKey, e.target.value)}
+                                  placeholder="e.g. Custom ERP sync, referral program, live auction..."
+                                  className="glass-input w-full px-4 py-2.5 text-[14px]"
+                                />
+                                <span className="text-[11px] font-mono text-amber-400">
+                                  Custom feature requests are marked &ldquo;Requires Manual Quotation&rdquo;.
+                                </span>
+                              </div>
                             )}
                           </WaterCard>
                         </motion.div>
@@ -1585,74 +1594,84 @@ export function OrderStudioPage() {
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-4">
-                  <div>
-                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Selected Service
-                    </span>
-                    <p className="font-title text-title-md text-light-on-surface dark:text-white mt-0.5">
-                      {estimateSummary.serviceTitle}
-                    </p>
-                  </div>
-
-                  <div>
-                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Features
-                    </span>
-                    <div className="flex flex-wrap gap-1.5 mt-1.5">
-                      {estimateSummary.features.length > 0 ? (
-                        estimateSummary.features.map((f) => (
-                          <span
-                            key={f}
-                            className="cut-badge px-3 py-1 bg-orange-500/10 border border-orange-500/25 font-label text-label-sm text-orange-600 dark:text-orange-300"
-                          >
-                            {f}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="font-body text-body-sm text-light-on-surface-variant">None selected</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Design Vibe
-                    </span>
-                    <p className="font-body text-body-md text-light-on-surface dark:text-white mt-0.5">
-                      {estimateSummary.designVibe}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-4 border-t border-zinc-300/50 dark:border-white/10">
+                <div className="flex flex-col gap-3 text-[13px]">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {appliedCoupon ? 'Est. Total (After Discount)' : 'Est. Budget'}
+                      <span className="font-label text-[11px] uppercase tracking-wider text-[var(--dim)]">
+                        Selected Package
                       </span>
-                      <p className="font-mono text-title-lg font-semibold text-liquid-gradient tabular-nums mt-0.5">
-                        {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
+                      <p className="font-semibold text-[14.5px] text-[var(--text)]">
+                        {estimateSummary.serviceTitle}
                       </p>
-                      {appliedCoupon && estimateSummary.discountAmount > 0 && (
-                        <p className="font-mono text-[11.5px] text-emerald-400 mt-0.5">
-                          <span className="line-through text-[var(--dim)] mr-1.5">
-                            {estimateSummary.displayBudget}
-                          </span>
-                          -{fmtCurr(estimateSummary.discountAmount)} ({appliedCoupon.code})
+                      {estimateSummary.includedPagesLabel && (
+                        <p className="font-mono text-[11px] text-[var(--muted)]">
+                          Included: {estimateSummary.includedPagesLabel} · {estimateSummary.timeline}
                         </p>
                       )}
                     </div>
-                    <div>
-                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Timeline
+                  </div>
+
+                  {/* Included Package Features (₹0 / $0) */}
+                  {estimateSummary.includedDisplay.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {estimateSummary.includedDisplay.map((inc) => (
+                        <span
+                          key={inc}
+                          className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[10.5px] text-emerald-400 font-medium"
+                        >
+                          {inc} · Included
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Itemized Breakdown (Single Source of Truth) */}
+                  {estimateSummary.lineItems.length > 0 && (
+                    <div className="flex flex-col gap-1.5 pt-2.5 border-t border-[var(--line)]">
+                      {estimateSummary.lineItems.map((li) => (
+                        <div key={li.key} className="flex items-start justify-between gap-2 text-[12.5px]">
+                          <span className="text-[var(--muted)] leading-snug min-w-0">
+                            <span className="text-[var(--text)] font-medium">{li.category}:</span> {li.name}
+                          </span>
+                          <span className="font-mono text-[var(--text)] tabular-nums shrink-0">
+                            {li.status === 'Custom Quote' ? 'Custom' : fmtCurr(li.price)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {estimateSummary.manualQuoteItems.length > 0 && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11.5px] text-amber-300 leading-snug">
+                      <strong>Requires Manual Quotation:</strong> {estimateSummary.manualQuoteItems.join(' · ')}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-1.5 pt-3 border-t border-[var(--line)] text-[12.5px]">
+                    <div className="flex justify-between">
+                      <span className="text-[var(--muted)]">Subtotal</span>
+                      <span className="font-mono text-[var(--text)] tabular-nums">{fmtCurr(estimateSummary.subtotal)}</span>
+                    </div>
+                    {appliedCoupon && estimateSummary.discountAmount > 0 && (
+                      <div className="flex justify-between text-emerald-400">
+                        <span>Discount ({appliedCoupon.code})</span>
+                        <span className="font-mono tabular-nums">-{fmtCurr(estimateSummary.discountAmount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[11.5px] text-[var(--dim)]">
+                      <span>Applicable Tax / GST</span>
+                      <span>Shown separately</span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-2 border-t border-[var(--line)]">
+                      <span className="font-semibold text-[var(--text)]">Estimated Total</span>
+                      <span className="font-mono text-[20px] font-bold text-[#ff8a3d] tabular-nums">
+                        {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
                       </span>
-                      <p className="font-mono text-title-md text-light-on-surface dark:text-white tabular-nums mt-0.5">
-                        {estimateSummary.timeline}
-                      </p>
                     </div>
                   </div>
 
                   {/* Permanent Regional Pricing Info Note (Desktop Sidebar) */}
-                  <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11.5px] leading-snug text-[var(--muted)]">
+                  <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11px] leading-snug text-[var(--muted)]">
                     <Info className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0 mt-0.5" />
                     <div>
                       <p className="font-semibold text-[var(--text)]">{regionPricingTitle}</p>
@@ -1695,46 +1714,72 @@ export function OrderStudioPage() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex flex-col gap-3 text-[13.5px]">
+              <div className="flex flex-col gap-3 text-[13px]">
                 <div className="flex justify-between gap-2">
-                  <span className="text-[var(--muted)]">Service</span>
+                  <span className="text-[var(--muted)]">Selected Package</span>
                   <span className="font-semibold text-[var(--text)] text-right">{estimateSummary.serviceTitle}</span>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--muted)]">Design Vibe</span>
-                  <span className="text-[var(--text)]">{estimateSummary.designVibe}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--muted)]">Timeline</span>
-                  <span className="font-mono text-[var(--text)]">{estimateSummary.timeline}</span>
-                </div>
-                {estimateSummary.features.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {estimateSummary.features.map((f) => (
+                {estimateSummary.includedPagesLabel && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[var(--muted)]">Included Pages / Timeline</span>
+                    <span className="font-mono text-[var(--text)]">{estimateSummary.includedPagesLabel} · {estimateSummary.timeline}</span>
+                  </div>
+                )}
+                {estimateSummary.includedDisplay.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {estimateSummary.includedDisplay.map((inc) => (
                       <span
-                        key={f}
-                        className="px-2.5 py-0.5 rounded-full bg-[#ff5a00]/10 border border-[#ff5a00]/25 text-[11.5px] text-[#ff8a3d]"
+                        key={inc}
+                        className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[10.5px] text-emerald-400"
                       >
-                        {f}
+                        {inc} · Included
                       </span>
                     ))}
                   </div>
                 )}
-                <div className="pt-3 border-t border-[var(--line)] flex items-baseline justify-between">
-                  <span className="text-[var(--muted)]">
-                    {appliedCoupon ? 'Est. Total (After Discount)' : 'Est. Budget'}
-                  </span>
-                  <span className="font-mono text-[22px] font-bold text-[#ff5a00] tabular-nums">
-                    {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
-                  </span>
-                </div>
-                {appliedCoupon && estimateSummary.discountAmount > 0 && (
-                  <p className="text-right font-mono text-[12px] text-emerald-400">
-                    Saved {fmtCurr(estimateSummary.discountAmount)} with {appliedCoupon.code}
-                  </p>
+                {estimateSummary.lineItems.length > 0 && (
+                  <div className="flex flex-col gap-1.5 pt-2 border-t border-[var(--line)]">
+                    {estimateSummary.lineItems.map((li) => (
+                      <div key={li.key} className="flex items-start justify-between gap-2 text-[12.5px]">
+                        <span className="text-[var(--muted)] leading-snug min-w-0">
+                          <span className="text-[var(--text)] font-medium">{li.category}:</span> {li.name}
+                        </span>
+                        <span className="font-mono text-[var(--text)] tabular-nums shrink-0">
+                          {li.status === 'Custom Quote' ? 'Custom' : fmtCurr(li.price)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 )}
+                {estimateSummary.manualQuoteItems.length > 0 && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11.5px] text-amber-300 leading-snug">
+                    <strong>Requires Manual Quotation:</strong> {estimateSummary.manualQuoteItems.join(' · ')}
+                  </div>
+                )}
+                <div className="flex flex-col gap-1.5 pt-2.5 border-t border-[var(--line)]">
+                  <div className="flex justify-between text-[12.5px]">
+                    <span className="text-[var(--muted)]">Subtotal</span>
+                    <span className="font-mono text-[var(--text)] tabular-nums">{fmtCurr(estimateSummary.subtotal)}</span>
+                  </div>
+                  {appliedCoupon && estimateSummary.discountAmount > 0 && (
+                    <div className="flex justify-between text-[12.5px] text-emerald-400">
+                      <span>Discount ({appliedCoupon.code})</span>
+                      <span className="font-mono tabular-nums">-{fmtCurr(estimateSummary.discountAmount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-[11.5px] text-[var(--dim)]">
+                    <span>Applicable Tax / GST</span>
+                    <span>Shown separately</span>
+                  </div>
+                  <div className="pt-2 border-t border-[var(--line)] flex items-baseline justify-between">
+                    <span className="font-semibold text-[var(--text)]">Estimated Total</span>
+                    <span className="font-mono text-[22px] font-bold text-[#ff5a00] tabular-nums">
+                      {appliedCoupon ? estimateSummary.displayFinal : estimateSummary.displayBudget}
+                    </span>
+                  </div>
+                </div>
                 {/* Permanent Regional Pricing Info Note (Mobile Summary Sheet) */}
-                <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11.5px] leading-snug text-[var(--muted)]">
+                <div className="rounded-xl bg-[var(--bg-elev)] border border-[var(--line)] px-3 py-2.5 flex items-start gap-2 text-[11px] leading-snug text-[var(--muted)]">
                   <Info className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold text-[var(--text)]">{regionPricingTitle}</p>

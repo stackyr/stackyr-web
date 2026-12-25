@@ -4,8 +4,7 @@ import { motion } from 'framer-motion';
 import { CheckCircle2, ArrowRight, Sparkles } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { getServiceDisplayPrice } from '../lib/formDefaults';
-import { formatDisplayMoney } from '../lib/quotationPdf';
+import { getServicePriceLabel } from '../lib/formDefaults';
 import { DynamicIcon } from '../lib/icons';
 import { WaterCard } from '../components/WaterCard';
 
@@ -126,8 +125,11 @@ export function ServicesPage() {
                     <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-white mb-1">
                       {srv.title}
                     </h2>
-                    <p className="font-mono text-headline-md font-semibold text-liquid-gradient tabular-nums mb-3">
-                      {formatDisplayMoney(getServiceDisplayPrice(srv, currency, rate), currency)}
+                    <p className="font-mono text-[22px] sm:text-[24px] font-semibold text-liquid-gradient tabular-nums mb-1">
+                      {getServicePriceLabel(srv, currency, rate)}
+                    </p>
+                    <p className="font-mono text-[10.5px] text-[var(--dim)] mb-3">
+                      One-time development · Excl. domain, hosting &amp; tax
                     </p>
                     <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-4 leading-relaxed">
                       {srv.short_desc}

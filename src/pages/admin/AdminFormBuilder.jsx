@@ -243,28 +243,22 @@ export function AdminFormBuilder() {
   const handleLoadProWebPreset = async () => {
     if (!supabase) return;
     const ok = window.confirm(
-      'Replace your current form steps with the complete 14-step Web-Only Quotation Brief (2025–2026 market-calibrated India INR & Global USD pricing, zero mobile apps)?\n\nExisting orders will NOT be affected.'
+      'Install/update all 14 Stackyr Web Requirement Form steps (independent INR & USD pricing, conditional catalogue & architecture options)?\n\nHistorical orders and custom extra steps will NOT be deleted.'
     );
     if (!ok) return;
 
     setLoadingPreset(true);
     setErrorMsg('');
-    const tid = notify.loading('Installing 14-step Pro Web Brief...');
+    const tid = notify.loading('Upserting 14-step Stackyr Web Brief...');
     try {
-      const { error: delErr } = await supabase
+      const { error: upErr } = await supabase
         .from('form_steps')
-        .delete()
-        .neq('step_key', '__keep_none__');
-      if (delErr) throw delErr;
-
-      const { error: insErr } = await supabase
-        .from('form_steps')
-        .insert(PRO_WEB_FORM_STEPS);
-      if (insErr) throw insErr;
+        .upsert(PRO_WEB_FORM_STEPS, { onConflict: 'step_key' });
+      if (upErr) throw upErr;
 
       await loadSteps();
       await refreshConfig();
-      notify.update(tid, 'success', 'Loaded 14-step Market-Calibrated Web Brief (INR & USD)!');
+      notify.update(tid, 'success', 'Upserted all 14 Web Brief steps with independent INR & USD pricing!');
     } catch (err) {
       const msg = err?.message || 'Unable to load preset.';
       setErrorMsg(msg);
@@ -447,10 +441,10 @@ export function AdminFormBuilder() {
             disabled={loadingPreset}
             onClick={handleLoadProWebPreset}
             className="p-btn px-4 py-2.5 text-[13px] w-full sm:w-auto disabled:opacity-60"
-            title="Loads all 14 web-only quotation steps with 2025–2026 market-calibrated INR & USD pricing"
+            title="Upserts all 14 web-only quotation steps with independent INR & USD pricing (no deletes)"
           >
             {loadingPreset ? <Loader2 className="w-4 h-4 animate-spin text-[#ff5a00]" /> : <Wand2 className="w-4 h-4 text-[#ff5a00]" />}
-            <span>{loadingPreset ? 'Loading...' : 'Load Pro Web Brief (14 Steps)'}</span>
+            <span>{loadingPreset ? 'Loading...' : 'Load 14-Step Web Brief'}</span>
           </button>
 
           <div className="relative w-full sm:w-auto">

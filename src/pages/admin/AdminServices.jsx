@@ -120,17 +120,14 @@ export function AdminServices() {
   const handleLoadWebPackagesPreset = async () => {
     if (!supabase) return;
     const ok = window.confirm(
-      'Install/update all 8 Web-Only Packages with separate India (INR ₹) and International (USD $) pricing and remove any old "mobile-app" service?'
+      'Install/update all 14 Stackyr Web packages with separate India (INR ₹) and International (USD $) pricing?\n\nExisting custom packages & historical orders will NOT be deleted.'
     );
     if (!ok) return;
 
     setLoadingPreset(true);
     setErrorMsg('');
-    const tid = notify.loading('Installing 8 web-only packages...');
+    const tid = notify.loading('Upserting 14 web packages...');
     try {
-      // Remove legacy native mobile app service if present
-      await supabase.from('services').delete().eq('slug', 'mobile-app');
-
       let { error } = await supabase
         .from('services')
         .upsert(PRO_WEB_SERVICES, { onConflict: 'slug' });
@@ -152,10 +149,10 @@ export function AdminServices() {
         notify.update(
           tid,
           'info',
-          '8 web packages saved! Run the 1-line base_price_inr SQL in Supabase to save custom INR overrides.'
+          '14 web packages saved! Run the 1-line base_price_inr SQL in Supabase to persist independent INR prices.'
         );
       } else {
-        notify.update(tid, 'success', 'Loaded 8 Web-Only Packages with dual INR & USD pricing!');
+        notify.update(tid, 'success', 'Loaded all 14 Web Packages with independent INR & USD pricing!');
       }
     } catch (err) {
       const msg = err?.message || 'Unable to load web packages.';
@@ -262,10 +259,10 @@ export function AdminServices() {
             disabled={loadingPreset}
             onClick={handleLoadWebPackagesPreset}
             className="p-btn px-4 py-2.5 text-[13px] disabled:opacity-60"
-            title="Loads all 8 web-only packages with separate India INR and Global USD pricing"
+            title="Upserts all 14 web-only packages with independent India INR and International USD pricing (keeps existing records)"
           >
             {loadingPreset ? <Loader2 className="w-4 h-4 animate-spin text-[#ff5a00]" /> : <Wand2 className="w-4 h-4 text-[#ff5a00]" />}
-            <span>{loadingPreset ? 'Loading...' : 'Load 8 Web Packages'}</span>
+            <span>{loadingPreset ? 'Loading...' : 'Load 14 Web Packages'}</span>
           </button>
           <button
             type="button"

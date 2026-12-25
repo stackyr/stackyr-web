@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { PACKAGE_DEFAULTS, DEFAULT_SERVICE_INR_MAP, DEFAULT_SERVICE_USD_MAP } from './formDefaults';
 
 export const CURRENCIES = {
   INR: { symbol: 'INR ', uiSymbol: '₹', locale: 'en-IN', label: 'INR (₹)' },
@@ -121,63 +122,78 @@ export function buildDefaultQuotation(order, existing = null, settings = null, f
   const validDate = new Date(today);
   validDate.setDate(today.getDate() + 14);
 
-  const serviceTitle = (order?.service_slug || 'Custom Digital Product')
+  const serviceSlug = order?.service_slug || order?.answers?.project_type || '';
+  const pkgDefaults = PACKAGE_DEFAULTS[serviceSlug] || null;
+  const serviceTitle = (order?.answers?.project_title_snapshot || serviceSlug || 'Custom Digital Product')
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
   const orderCurrency = getOrderCurrency(order);
   const exRate = getOrderExchangeRate(order, fallbackRate);
 
-  const parsedBudget = (() => {
-    if (order?.quote_amount !== null && order?.quote_amount !== undefined) {
-      return Number(order.quote_amount) || 0;
-    }
+  // Prefer structured itemized lines captured at order submission (never double-charges included features)
+  const storedLineItems = Array.isArray(order?.answers?.line_items)
+    ? order.answers.line_items
+    : [];
 
-    // Prefer explicit dual-priced estimate captured for the client's chosen currency
-    if (orderCurrency === 'INR') {
-      const explicitInr = Number(order?.answers?.estimated_inr);
-      if (Number.isFinite(explicitInr) && explicitInr > 0) {
-        return Math.round(explicitInr);
+  let items = [];
+  if (storedLineItems.length > 0) {
+    items = storedLineItems.map((li) => {
+      const rateVal =
+        orderCurrency === 'INR'
+          ? Number(li.inr ?? li.price ?? 0)
+          : orderCurrency === 'USD'
+            ? Number(li.usd ?? li.price ?? 0)
+            : Number(li.price ?? li.usd ?? 0);
+      return {
+        description: li.category ? `${li.category}: ${li.name}` : String(li.name || 'Deliverable'),
+        details: li.details || '',
+        qty: 1,
+        rate: rateVal,
+      };
+    });
+  } else {
+    const parsedBudget = (() => {
+      if (order?.quote_amount !== null && order?.quote_amount !== undefined) {
+        return Number(order.quote_amount) || 0;
       }
-    }
-    if (orderCurrency === 'USD') {
-      const explicitUsd = Number(order?.answers?.estimated_usd);
-      if (Number.isFinite(explicitUsd) && explicitUsd > 0) {
-        return Math.round(explicitUsd * 100) / 100;
+      if (orderCurrency === 'INR') {
+        const explicitInr = Number(order?.answers?.estimated_inr);
+        if (Number.isFinite(explicitInr) && explicitInr > 0) return Math.round(explicitInr);
+        if (serviceSlug && DEFAULT_SERVICE_INR_MAP[serviceSlug]) return DEFAULT_SERVICE_INR_MAP[serviceSlug];
       }
-    }
+      if (orderCurrency === 'USD') {
+        const explicitUsd = Number(order?.answers?.estimated_usd);
+        if (Number.isFinite(explicitUsd) && explicitUsd > 0) return Math.round(explicitUsd * 100) / 100;
+        if (serviceSlug && DEFAULT_SERVICE_USD_MAP[serviceSlug]) return DEFAULT_SERVICE_USD_MAP[serviceSlug];
+      }
+      const rawBudget = String(order?.budget || '').split('(')[0].trim();
+      const digits = rawBudget.replace(/[^\d.]/g, '');
+      const numeric = Number(digits) || 0;
+      if (numeric > 0) return numeric;
+      return orderCurrency === 'INR' ? 14999 : 349;
+    })();
 
-    // Prefer clean estimate stored at order time, converted using captured rate
-    const usdCandidates = [
-      order?.answers?.final_estimate,
-      order?.answers?.estimated_usd,
-      order?.answers?.budget_amount,
+    items = [
+      {
+        description: `${serviceTitle} — Architecture, UI/UX & Engineering`,
+        details: pkgDefaults?.includedDisplay?.length
+          ? `Included: ${pkgDefaults.includedDisplay.join(', ')}`
+          : 'Responsive frontend, backend integration, QA testing & deployment',
+        qty: 1,
+        rate: parsedBudget,
+      },
     ];
-    for (const c of usdCandidates) {
-      const n = Number(c);
-      if (Number.isFinite(n) && n > 0) {
-        if (order?.answers?.final_estimate_currency === orderCurrency) {
-          return Math.round(n * 100) / 100;
-        }
-        return orderCurrency === 'INR' ? Math.round(n * exRate) : Math.round(n * 100) / 100;
-      }
-    }
+  }
 
-    // Fallback: parse budget text (handle both ₹/INR and $/USD strings)
-    const rawBudget = String(order?.budget || '').split('(')[0].trim();
-    const digits = rawBudget.replace(/[^\d.]/g, '');
-    const numeric = Number(digits) || 0;
-    if (numeric > 0) {
-      const rawIsInr = rawBudget.startsWith('₹') || /\bINR\b/i.test(rawBudget);
-      const rawIsUsd = rawBudget.startsWith('$') || /\bUSD\b/i.test(rawBudget);
-      if (rawIsInr && orderCurrency === 'USD') return Math.round((numeric / exRate) * 100) / 100;
-      if (rawIsUsd && orderCurrency === 'INR') return Math.round(numeric * exRate);
-      return numeric;
-    }
-
-    const defaultUsd = 1800;
-    return orderCurrency === 'INR' ? Math.round(defaultUsd * exRate) : defaultUsd;
-  })();
+  // Carry over any coupon discount applied during order submission
+  const storedDiscount = Number(order?.discount_amount ?? order?.answers?.discount_amount ?? 0);
+  const manualItems = Array.isArray(order?.answers?.manual_quote_items)
+    ? order.answers.manual_quote_items
+    : [];
+  const manualNote = manualItems.length > 0
+    ? `\nItems requiring manual scope confirmation: ${manualItems.join('; ')}.`
+    : '';
 
   return {
     quote_number: `QTN-${order?.order_code || 'DRAFT'}`,
@@ -186,21 +202,14 @@ export function buildDefaultQuotation(order, existing = null, settings = null, f
     currency: orderCurrency,
     exchange_rate: exRate,
     project_title: serviceTitle,
-    items: [
-      {
-        description: `${serviceTitle} — Architecture, UI/UX & Engineering`,
-        details: 'Responsive frontend, backend integration, QA testing & deployment',
-        qty: 1,
-        rate: parsedBudget,
-      },
-    ],
+    items,
     discount_type: 'flat',
-    discount_value: 0,
+    discount_value: storedDiscount > 0 ? storedDiscount : 0,
     tax_rate: 0,
     payment_terms:
       '50% advance to initiate architecture & design sprint. 50% upon final staging approval and full source-code handover.',
     notes:
-      'Quote includes 30 days of post-launch technical support. Any out-of-scope features requested later will be estimated separately.',
+      'One-time development charge only. Domain registration, hosting subscriptions, annual renewals, paid plugins, third-party APIs, and business email are billed separately at actual provider cost. Applicable taxes are charged separately.' + manualNote,
     authorized_name: settings?.default_signatory_name || '',
     authorized_role: settings?.default_signatory_role || 'Authorized Signatory',
     authorized_signature: settings?.default_signature_url || '',
