@@ -7,7 +7,6 @@ import {
   Sparkles,
   Check,
   Minus,
-  LayoutGrid,
   Table2,
 } from 'lucide-react';
 import { useSiteConfig } from '../context/SiteConfigContext';
@@ -71,10 +70,10 @@ const COMPARE_FEATURES = [
 
 function PackageCompareTable({ services, currency, rate }) {
   return (
-    <section id="compare-packages" className="flex flex-col gap-5">
+    <section id="compare-packages" className="flex flex-col gap-5 pt-6 sm:pt-10 border-t border-[var(--line)]/60">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#ff8a3d] mb-1">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#ff8a3d] mb-1.5">
             <Table2 className="w-3.5 h-3.5" />
             <span>Side-by-Side Comparison</span>
           </span>
@@ -90,26 +89,26 @@ function PackageCompareTable({ services, currency, rate }) {
         </span>
       </div>
 
-      <WaterCard variant="lg" interactive={false} className="overflow-hidden border-[var(--line)]">
-        <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[900px] border-collapse text-left">
+      <div className="rounded-[24px] sm:rounded-[28px] border border-[var(--line)] bg-[var(--card)] shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] overflow-hidden">
+        <div className="w-full overflow-x-auto no-scrollbar">
+          <table className="w-full min-w-[920px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-[var(--line)] bg-[var(--bg-elev)] font-mono text-[11px] uppercase tracking-wider text-[var(--muted)]">
-                <th className="sticky left-0 z-10 bg-[var(--bg-elev)] py-3.5 px-4 sm:px-5 min-w-[230px] border-r border-[var(--line)]/70">
+              <tr className="border-b border-[var(--line)] bg-[var(--bg-elev)]/90 font-mono text-[11px] uppercase tracking-wider text-[var(--muted)]">
+                <th className="sticky left-0 z-10 bg-[var(--bg-elev)] py-4 px-5 sm:px-6 min-w-[240px] border-r border-[var(--line)]/60">
                   Package
                 </th>
-                <th className="py-3.5 px-4 whitespace-nowrap">Price ({currency})</th>
-                <th className="py-3.5 px-4 whitespace-nowrap">Timeline</th>
-                <th className="py-3.5 px-4 whitespace-nowrap">Scope / Pages</th>
+                <th className="py-4 px-4 whitespace-nowrap">Price ({currency})</th>
+                <th className="py-4 px-4 whitespace-nowrap">Timeline</th>
+                <th className="py-4 px-4 whitespace-nowrap">Scope / Pages</th>
                 {COMPARE_FEATURES.map((feat) => (
-                  <th key={feat.key} className="py-3.5 px-3 text-center whitespace-nowrap">
+                  <th key={feat.key} className="py-4 px-3 text-center whitespace-nowrap">
                     {feat.label}
                   </th>
                 ))}
-                <th className="py-3.5 px-4 text-right whitespace-nowrap">Action</th>
+                <th className="py-4 px-5 text-right whitespace-nowrap">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--line)]/70 text-[13.5px]">
+            <tbody className="divide-y divide-[var(--line)]/60 text-[13.5px]">
               {services.map((srv) => {
                 const defs = PACKAGE_DEFAULTS[srv.slug] || null;
                 const priceLabel = getServicePriceLabel(srv, currency, rate);
@@ -124,12 +123,12 @@ function PackageCompareTable({ services, currency, rate }) {
                 return (
                   <tr
                     key={srv.id || srv.slug}
-                    className={`transition-colors hover:bg-[#ff5a00]/[0.06] ${
+                    className={`group transition-colors hover:bg-[#ff5a00]/[0.06] ${
                       isHighlight ? 'bg-[#ff5a00]/[0.025]' : ''
                     }`}
                   >
-                    <td className="sticky left-0 z-10 bg-[var(--card)] py-3.5 px-4 sm:px-5 border-r border-[var(--line)]/70">
-                      <div className="flex items-center gap-3 min-w-[200px]">
+                    <td className="sticky left-0 z-10 bg-[var(--card)] group-hover:bg-[#1e1712] transition-colors py-4 px-5 sm:px-6 border-r border-[var(--line)]/60">
+                      <div className="flex items-center gap-3 min-w-[210px]">
                         <span className="w-9 h-9 rounded-xl bg-[#ff5a00]/12 border border-[#ff5a00]/25 text-[#ff8a3d] flex items-center justify-center shrink-0">
                           <DynamicIcon name={srv.icon} className="w-4 h-4" />
                         </span>
@@ -142,7 +141,7 @@ function PackageCompareTable({ services, currency, rate }) {
                               {CATEGORY_LABELS[srv.category] || srv.category}
                             </span>
                             {srv.is_featured && (
-                              <span className="px-1.5 py-0 rounded-full bg-[#ff5a00]/15 text-[#ff8a3d] text-[9.5px] font-semibold">
+                              <span className="px-2 py-0.5 rounded-full bg-[#ff5a00]/15 text-[#ff8a3d] text-[9.5px] font-semibold leading-none">
                                 Popular
                               </span>
                             )}
@@ -151,17 +150,17 @@ function PackageCompareTable({ services, currency, rate }) {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-4 px-4 whitespace-nowrap">
                       <span className="font-mono font-bold text-[#ff8a3d] tabular-nums text-[13.5px]">
                         {priceLabel}
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap font-mono text-[12.5px] text-[var(--muted)]">
+                    <td className="py-4 px-4 whitespace-nowrap font-mono text-[12.5px] text-[var(--muted)]">
                       {srv.timeline}
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-4 px-4">
                       <span className="block text-[12.5px] font-medium text-[var(--text)] whitespace-nowrap">
                         {scopeParts[0]}
                       </span>
@@ -175,18 +174,18 @@ function PackageCompareTable({ services, currency, rate }) {
                     {COMPARE_FEATURES.map((feat) => {
                       const included = feat.check(srv, defs);
                       return (
-                        <td key={feat.key} className="py-3.5 px-3 text-center">
+                        <td key={feat.key} className="py-4 px-3 text-center">
                           {included ? (
                             <span
                               title="Included in package"
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400"
                             >
                               <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                             </span>
                           ) : (
                             <span
                               title="Available as add-on in Order Studio"
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--bg-elev)] text-[var(--dim)]"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--bg-elev)] border border-[var(--line)]/60 text-[var(--dim)]"
                             >
                               <Minus className="w-3 h-3" />
                             </span>
@@ -195,10 +194,10 @@ function PackageCompareTable({ services, currency, rate }) {
                       );
                     })}
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
                       <Link
                         to={`/order?service=${encodeURIComponent(srv.slug)}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00] text-[#140800] font-semibold text-[12.5px] hover:opacity-95 transition-opacity"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5a00] text-[#140800] font-semibold text-[12.5px] hover:opacity-95 transition-opacity"
                       >
                         <span>Order</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -211,7 +210,7 @@ function PackageCompareTable({ services, currency, rate }) {
           </table>
         </div>
 
-        <div className="px-4 sm:px-5 py-3 border-t border-[var(--line)] bg-[var(--bg-elev)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--muted)]">
+        <div className="px-5 sm:px-6 py-3.5 border-t border-[var(--line)] bg-[var(--bg-elev)]/80 flex flex-wrap items-center justify-between gap-2.5 text-[11.5px] text-[var(--muted)]">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400">
@@ -230,7 +229,7 @@ function PackageCompareTable({ services, currency, rate }) {
             {services.length} package{services.length === 1 ? '' : 's'} shown
           </span>
         </div>
-      </WaterCard>
+      </div>
     </section>
   );
 }
@@ -239,7 +238,6 @@ export function ServicesPage() {
   const { services, loading } = useSiteConfig();
   const { currency, rate } = useCurrency();
   const [category, setCategory] = useState('all');
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
 
   const activeServices = useMemo(
     () => services.filter((s) => s.is_active !== false),
@@ -258,7 +256,7 @@ export function ServicesPage() {
 
   return (
     <div
-      className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-10"
+      className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-12"
       style={{ paddingTop: 'calc(clamp(96px, 11vw, 130px) + var(--top-banner-h, 0px))' }}
     >
       <div className="text-center max-w-2xl mx-auto flex flex-col items-center gap-5">
@@ -270,65 +268,36 @@ export function ServicesPage() {
           Services &amp; <span className="text-[#ff5a00]">Pricing</span>
         </h1>
         <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-          Compare every package side-by-side or browse cards, then customize inside our AI Order Studio.
+          Pick a package below, compare features side-by-side underneath, and customize inside our AI Order Studio.
         </p>
 
-        {/* Category Filter Tabs + Table/Cards Toggle */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
-          <div className="max-w-full overflow-x-auto no-scrollbar">
-            <div className="inline-flex flex-nowrap items-center gap-1 p-1.5 rounded-full glass-panel min-w-max">
-              {categories.map((cat) => {
-                const active = category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`relative px-4 py-1.5 rounded-full font-label text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
-                      active
-                        ? 'text-white dark:text-zinc-950 font-semibold'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="services-filter-pill"
-                        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-                        className="absolute inset-0 rounded-full btn-liquid"
-                      />
-                    )}
-                    <span className="relative z-[1]">{CATEGORY_LABELS[cat] || cat}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="inline-flex items-center p-1 rounded-full border border-[var(--line)] bg-[var(--card)] shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
-                viewMode === 'table'
-                  ? 'bg-[#ff5a00] text-[#140800]'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>Table</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('cards')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold cursor-pointer transition-colors ${
-                viewMode === 'cards'
-                  ? 'bg-[#ff5a00] text-[#140800]'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Cards</span>
-            </button>
+        {/* Category Filter Tabs */}
+        <div className="max-w-full overflow-x-auto no-scrollbar">
+          <div className="inline-flex flex-nowrap items-center gap-1 p-1.5 rounded-full glass-panel min-w-max">
+            {categories.map((cat) => {
+              const active = category === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`relative px-4 py-1.5 rounded-full font-label text-[13px] whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'text-white dark:text-zinc-950 font-semibold'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="services-filter-pill"
+                      transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                      className="absolute inset-0 rounded-full btn-liquid"
+                    />
+                  )}
+                  <span className="relative z-[1]">{CATEGORY_LABELS[cat] || cat}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -339,10 +308,6 @@ export function ServicesPage() {
         <WaterCard interactive={false} className="p-12 text-center text-[var(--muted)]">
           No packages found in this category.
         </WaterCard>
-      ) : viewMode === 'table' ? (
-        <>
-          <PackageCompareTable services={filtered} currency={currency} rate={rate} />
-        </>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-stretch">
